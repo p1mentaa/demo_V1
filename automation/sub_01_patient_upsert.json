@@ -1,0 +1,110 @@
+{
+  "name": "SUB | Patient Upsert",
+  "nodes": [
+    {
+      "id": "trigger-patient-upsert",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-patient-upsert",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-patient-upsert",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://n8n:5678"
+        }
+      }
+    },
+    {
+      "id": "validate-input",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst phone = body.phone?.toString().trim();\nif (!phone || phone.length < 7) {\n  throw new Error('INVALID_PHONE: phone é obrigatório e deve ter pelo menos 7 dígitos');\n}\nreturn [{\n  json: {\n    phone: phone,\n    name: body.name?.toString().trim() || null,\n    email: body.email?.toString().trim().toLowerCase() || null,\n    source: body.source || 'unknown',\n    clinic_id: $env.CLINIC_ID || '00000000-0000-0000-0000-000000000001'\n  }\n}];"
+      }
+    },
+    {
+      "id": "pg-upsert-patient",
+      "name": "Upsert Patient (SQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT row_to_json(p.*) as patient FROM upsert_patient(\n  $1::UUID,\n  $2::TEXT,\n  $3::TEXT,\n  $4::TEXT,\n  $5::TEXT\n) p;",
+        "additionalFields": {
+          "queryParams": "={{ [$json.clinic_id, $json.phone, $json.name, $json.email, $json.source].join(',') }}"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "format-response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const patient = $input.first().json.patient;\nreturn [{ json: { success: true, patient: patient } }];"
+      }
+    },
+    {
+      "id": "respond-patient",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "error-handler",
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 500],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.message || 'Erro interno' }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Validate Input", "type": "main", "index": 0 }]]
+    },
+    "Validate Input": {
+      "main": [[{ "node": "Upsert Patient (SQL)", "type": "main", "index": 0 }]]
+    },
+    "Upsert Patient (SQL)": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": ""
+  },
+  "tags": ["sub-workflow", "patient"]
+}

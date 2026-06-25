@@ -1,0 +1,107 @@
+{
+  "name": "SUB | Book Appointment",
+  "nodes": [
+    {
+      "id": "trigger-book",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-book-appointment",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-book-appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "validate-book",
+      "name": "Validate & Parse",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\nconst required = ['patient_id', 'start_at', 'specialty'];\nfor (const field of required) {\n  if (!body[field]) throw new Error(`MISSING_FIELD: ${field} é obrigatório`);\n}\n\n// Parse start_at — accept ISO string or YYYY-MM-DD HH:MM\nlet startAt = new Date(body.start_at);\nif (isNaN(startAt.getTime())) {\n  throw new Error('INVALID_DATE: start_at inválido. Use formato ISO 8601 ou YYYY-MM-DD HH:MM');\n}\n\nconst doctor_id = body.doctor_id || $env.DOCTOR_ID || '00000000-0000-0000-0000-000000000002';\nconst clinic_id = body.clinic_id || $env.CLINIC_ID || '00000000-0000-0000-0000-000000000001';\n\n// Calculate end_at (30 min slot)\nconst endAt = new Date(startAt.getTime() + 30 * 60 * 1000);\n\nreturn [{\n  json: {\n    clinic_id,\n    patient_id: body.patient_id,\n    doctor_id,\n    specialty: body.specialty,\n    start_at: startAt.toISOString(),\n    end_at: endAt.toISOString(),\n    notes: body.notes || null\n  }\n}];"
+      }
+    },
+    {
+      "id": "pg-book",
+      "name": "Book Appointment (SQL)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT row_to_json(a.*) as appointment\nFROM book_appointment(\n  '{{ $json.clinic_id }}'::UUID,\n  '{{ $json.patient_id }}'::UUID,\n  '{{ $json.doctor_id }}'::UUID,\n  '{{ $json.specialty }}'::TEXT,\n  '{{ $json.start_at }}'::TIMESTAMPTZ,\n  '{{ $json.end_at }}'::TIMESTAMPTZ,\n  {{ $json.notes ? `'${$json.notes}'` : 'NULL' }}::TEXT\n) a;",
+        "options": {}
+      }
+    },
+    {
+      "id": "log-booking",
+      "name": "Audit Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_events (entity_type, entity_id, event_type, payload, created_by)\nVALUES ('appointment', '{{ $json.appointment.id }}'::UUID, 'appointment.booked',\n  '{{ JSON.stringify($json.appointment) }}'::JSONB, 'system');",
+        "options": {}
+      }
+    },
+    {
+      "id": "format-booking",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 300],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst appt = items[0].json.appointment || items[0].json;\n\nconst startDate = new Date(appt.start_at);\nconst formatter = new Intl.DateTimeFormat('pt-PT', {\n  timeZone: 'Europe/Lisbon',\n  weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',\n  hour: '2-digit', minute: '2-digit'\n});\n\nconst formattedDate = formatter.format(startDate);\n\nreturn [{\n  json: {\n    success: true,\n    appointment: appt,\n    confirmation_text: `✅ *Consulta marcada com sucesso!*\\n\\n📅 Data: ${formattedDate}\\n🏥 Especialidade: ${appt.specialty}\\n\\nReceberá um lembrete 24h antes. Para cancelar ou remarcar, contacte-nos aqui.`\n  }\n}];"
+      }
+    },
+    {
+      "id": "respond-book",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1300, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": { "responseCode": 200 }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Validate & Parse", "type": "main", "index": 0 }]]
+    },
+    "Validate & Parse": {
+      "main": [[{ "node": "Book Appointment (SQL)", "type": "main", "index": 0 }]]
+    },
+    "Book Appointment (SQL)": {
+      "main": [[{ "node": "Audit Log", "type": "main", "index": 0 }]]
+    },
+    "Audit Log": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["sub-workflow", "appointment"]
+}

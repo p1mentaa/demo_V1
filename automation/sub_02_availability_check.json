@@ -1,0 +1,86 @@
+{
+  "name": "SUB | Availability Check",
+  "nodes": [
+    {
+      "id": "trigger-avail",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-availability-check",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-availability-check",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "parse-avail-input",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\n// Accept date in multiple formats\nlet date = body.date;\nif (!date) {\n  // Default: next 3 business days\n  const d = new Date();\n  d.setDate(d.getDate() + 1);\n  date = d.toISOString().split('T')[0];\n}\n\n// Validate date format\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {\n  throw new Error('INVALID_DATE: data deve estar no formato YYYY-MM-DD');\n}\n\nconst requestedDate = new Date(date);\nconst today = new Date();\ntoday.setHours(0,0,0,0);\n\nif (requestedDate < today) {\n  throw new Error('PAST_DATE: não é possível marcar consultas em datas passadas');\n}\n\nreturn [{\n  json: {\n    date: date,\n    doctor_id: body.doctor_id || $env.DOCTOR_ID || '00000000-0000-0000-0000-000000000002',\n    days: parseInt(body.days || '1'),\n    specialty: body.specialty || null,\n    timezone: 'Europe/Lisbon'\n  }\n}];"
+      }
+    },
+    {
+      "id": "pg-get-slots",
+      "name": "Get Available Slots",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  slot_start AT TIME ZONE 'Europe/Lisbon' as start_local,\n  slot_end AT TIME ZONE 'Europe/Lisbon' as end_local,\n  slot_start,\n  slot_end,\n  label_time,\n  label_full,\n  TO_CHAR(slot_start AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM-DD') as slot_date,\n  TO_CHAR(slot_start AT TIME ZONE 'Europe/Lisbon', 'Day') as day_name\nFROM get_available_slots_range(\n  '{{ $json.doctor_id }}'::UUID,\n  '{{ $json.date }}'::DATE,\n  {{ $json.days }},\n  '{{ $json.timezone }}'\n)\nORDER BY slot_start\nLIMIT 20;",
+        "options": {}
+      }
+    },
+    {
+      "id": "format-slots",
+      "name": "Format Slots Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "jsCode": "const slots = $input.all().map(item => item.json);\n\nif (slots.length === 0) {\n  return [{\n    json: {\n      success: true,\n      available: false,\n      slots: [],\n      message: 'Não há horários disponíveis para a data solicitada. Pode escolher outra data?'\n    }\n  }];\n}\n\n// Group by date\nconst byDate = {};\nfor (const slot of slots) {\n  const d = slot.slot_date;\n  if (!byDate[d]) byDate[d] = { date: d, day_name: slot.day_name?.trim(), slots: [] };\n  byDate[d].slots.push({\n    start_at: slot.slot_start,\n    end_at: slot.slot_end,\n    time: slot.label_time,\n    label: slot.label_full\n  });\n}\n\nconst grouped = Object.values(byDate);\n\n// Build human-readable text for AI to present\nlet text = '📅 *Horários disponíveis:*\\n\\n';\nfor (const day of grouped) {\n  const dayPT = {\n    'Monday': 'Segunda-feira', 'Tuesday': 'Terça-feira', 'Wednesday': 'Quarta-feira',\n    'Thursday': 'Quinta-feira', 'Friday': 'Sexta-feira', 'Saturday': 'Sábado', 'Sunday': 'Domingo'\n  }[day.day_name] || day.day_name;\n  text += `*${dayPT}, ${day.date.split('-').reverse().join('/')}*\\n`;\n  text += day.slots.map((s, i) => `  ${i+1}. ${s.time}`).join('\\n');\n  text += '\\n\\n';\n}\ntext += 'Qual horário prefere?';\n\nreturn [{\n  json: {\n    success: true,\n    available: true,\n    count: slots.length,\n    grouped: grouped,\n    slots: slots.map(s => ({ start_at: s.slot_start, end_at: s.slot_end, time: s.label_time, label: s.label_full })),\n    message_text: text\n  }\n}];"
+      }
+    },
+    {
+      "id": "respond-avail",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": { "responseCode": 200 }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Parse Input", "type": "main", "index": 0 }]]
+    },
+    "Parse Input": {
+      "main": [[{ "node": "Get Available Slots", "type": "main", "index": 0 }]]
+    },
+    "Get Available Slots": {
+      "main": [[{ "node": "Format Slots Response", "type": "main", "index": 0 }]]
+    },
+    "Format Slots Response": {
+      "main": [[{ "node": "Respond", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["sub-workflow", "availability"]
+}

@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CliTrion Medical Clinic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue-dark:   #1B2B6B;
+      --blue-light:  #4AACE8;
+      --blue-pale:   #eaf5fd;
+      --white:       #ffffff;
+      --text-dark:   #111827;
+      --text-mid:    #4B5563;
+      --text-light:  #9CA3AF;
+      --border:      #E5E7EB;
+      --shadow:      0 4px 28px rgba(27,43,107,.07);
+      --shadow-lg:   0 12px 48px rgba(27,43,107,.13);
+      --radius:      14px;
+      --radius-sm:   8px;
+      --radius-pill: 999px;
+      --ease:        cubic-bezier(.25,.46,.45,.94);
+      --dur:         .3s;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      color: var(--text-dark);
+      background: var(--white);
+      overflow-x: hidden;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Scroll animations ─────────────────────────────── */
+    .reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: opacity .65s var(--ease), transform .65s var(--ease);
+    }
+    .reveal.fade-only { transform: none; }
+    .reveal.visible   { opacity: 1; transform: translateY(0); }
+
+    .d1 { transition-delay: .10s; }
+    .d2 { transition-delay: .20s; }
+    .d3 { transition-delay: .30s; }
+    .d4 { transition-delay: .40s; }
+
+    /* ── Utilities ─────────────────────────────────────── */
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+    section    { padding: 100px 24px; }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--blue-light);
+      margin-bottom: 14px;
+    }
+    .section-title {
+      font-size: clamp(26px, 4vw, 42px);
+      font-weight: 700;
+      color: var(--blue-dark);
+      line-height: 1.18;
+      margin-bottom: 14px;
+    }
+    .section-sub {
+      font-size: 16px;
+      color: var(--text-mid);
+      line-height: 1.75;
+      max-width: 540px;
+    }
+    .centered { text-align: center; }
+    .centered .section-sub { margin: 0 auto; }
+
+    /* ── Buttons ───────────────────────────────────────── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 14px 28px;
+      border-radius: var(--radius-pill);
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background var(--dur), color var(--dur), transform var(--dur), box-shadow var(--dur);
+    }
+    .btn-primary {
+      background: var(--blue-dark);
+      color: var(--white);
+      box-shadow: 0 4px 18px rgba(27,43,107,.28);
+    }
+    .btn-primary:hover {
+      background: var(--blue-light);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(74,172,232,.38);
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--blue-dark);
+      border: 2px solid var(--blue-dark);
+    }
+    .btn-outline:hover {
+      background: var(--blue-dark);
+      color: var(--white);
+      transform: translateY(-2px);
+    }
+
+    /* ── HEADER ────────────────────────────────────────── */
+    #header {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 200;
+      background: rgba(255,255,255,.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid transparent;
+      transition: border-color var(--dur), box-shadow var(--dur);
+    }
+    #header.scrolled {
+      border-color: var(--border);
+      box-shadow: var(--shadow);
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo img { height: 58px; width: auto; display: block; }
+
+    nav { display: flex; align-items: center; gap: 32px; }
+    nav a {
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-mid);
+      transition: color var(--dur);
+    }
+    nav a:hover { color: var(--blue-dark); }
+    .nav-cta {
+      background: var(--blue-dark) !important;
+      color: var(--white) !important;
+      padding: 9px 20px;
+      border-radius: var(--radius-pill);
+      font-size: 13.5px !important;
+      font-weight: 600 !important;
+      transition: background var(--dur), transform var(--dur) !important;
+    }
+    .nav-cta:hover {
+      background: var(--blue-light) !important;
+      transform: translateY(-1px);
+      color: var(--white) !important;
+    }
+
+    .hamburger {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      padding: 4px;
+      background: none;
+      border: none;
+    }
+    .hamburger span {
+      display: block;
+      width: 22px;
+      height: 2px;
+      background: var(--blue-dark);
+      border-radius: 2px;
+      transition: var(--dur);
+    }
+
+    /* ── HERO ──────────────────────────────────────────── */
+    .hero {
+      min-height: 100svh;
+      display: flex;
+      align-items: center;
+      padding: 110px 24px 80px;
+      background: linear-gradient(148deg, #f5f9ff 0%, #ffffff 55%, #f0f7fd 100%);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -160px; right: -160px;
+      width: 560px; height: 560px;
+      background: radial-gradient(circle, rgba(74,172,232,.09) 0%, transparent 68%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+    .hero::after {
+      content: '';
+      position: absolute;
+      bottom: -80px; left: -80px;
+      width: 380px; height: 380px;
+      background: radial-gradient(circle, rgba(27,43,107,.055) 0%, transparent 68%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .hero-grid {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 72px;
+      align-items: center;
+      position: relative;
+      z-index: 1;
+      width: 100%;
+    }
+
+    .hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--blue-pale);
+      color: var(--blue-dark);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      padding: 6px 16px;
+      border-radius: var(--radius-pill);
+      margin-bottom: 22px;
+    }
+    .hero-pill::before {
+      content: '';
+      width: 6px; height: 6px;
+      background: var(--blue-light);
+      border-radius: 50%;
+    }
+
+    .hero h1 {
+      font-size: clamp(34px, 5vw, 58px);
+      font-weight: 700;
+      line-height: 1.13;
+      color: var(--blue-dark);
+      margin-bottom: 18px;
+    }
+    .hero h1 em { font-style: normal; color: var(--blue-light); }
+
+    .hero p {
+      font-size: 16.5px;
+      color: var(--text-mid);
+      line-height: 1.75;
+      margin-bottom: 36px;
+      max-width: 460px;
+    }
+
+    .hero-btns { display: flex; gap: 14px; flex-wrap: wrap; }
+
+    /* Hero card */
+    .hero-visual { display: flex; justify-content: center; }
+    .hero-card {
+      background: var(--white);
+      border-radius: 20px;
+      padding: 36px;
+      box-shadow: var(--shadow-lg);
+      width: 100%;
+      max-width: 400px;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .stat {
+      background: var(--blue-pale);
+      border-radius: var(--radius);
+      padding: 18px;
+      text-align: center;
+    }
+    .stat strong {
+      display: block;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      line-height: 1;
+    }
+    .stat span {
+      font-size: 11.5px;
+      color: var(--text-mid);
+      margin-top: 4px;
+      display: block;
+    }
+    .team-strip {
+      background: var(--blue-dark);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .avatars { display: flex; }
+    .av {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      border: 2px solid var(--blue-dark);
+      background: linear-gradient(135deg, var(--blue-light), #1B2B6B);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: var(--white);
+      margin-left: -8px;
+    }
+    .av:first-child { margin-left: 0; }
+    .team-text { font-size: 13px; color: rgba(255,255,255,.75); }
+    .team-text strong { display: block; color: var(--white); font-size: 14px; }
+
+    /* ── SERVICES ──────────────────────────────────────── */
+    .services { background: #f7f9ff; }
+    .services-header { margin-bottom: 56px; }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+    }
+    .card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 36px 28px;
+      transition: border-color var(--dur), box-shadow var(--dur), transform var(--dur);
+    }
+    .card:hover {
+      border-color: var(--blue-light);
+      box-shadow: var(--shadow-lg);
+      transform: translateY(-6px);
+    }
+    .card-icon {
+      width: 54px; height: 54px;
+      border-radius: var(--radius-sm);
+      background: var(--blue-pale);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 22px;
+      transition: background var(--dur);
+    }
+    .card:hover .card-icon { background: var(--blue-light); }
+    .card-icon svg {
+      width: 26px; height: 26px;
+      stroke: var(--blue-dark);
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke var(--dur);
+    }
+    .card:hover .card-icon svg { stroke: var(--white); }
+    .card h3 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--blue-dark);
+      margin-bottom: 10px;
+    }
+    .card p {
+      font-size: 13.5px;
+      color: var(--text-mid);
+      line-height: 1.72;
+      margin-bottom: 22px;
+    }
+    .card-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--blue-light);
+      text-decoration: none;
+      transition: gap var(--dur);
+    }
+    .card-link:hover { gap: 9px; }
+    .card-link svg {
+      width: 13px; height: 13px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* ── APPOINTMENT ───────────────────────────────────── */
+    .appointment { background: var(--white); }
+    .appt-grid {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 72px;
+      align-items: start;
+    }
+
+    .appt-info .section-title,
+    .appt-info .section-sub { text-align: left; margin-left: 0; }
+    .appt-info .section-sub { margin-bottom: 36px; }
+
+    .feature-row {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      margin-bottom: 22px;
+    }
+    .feature-icon {
+      width: 42px; min-width: 42px; height: 42px;
+      border-radius: var(--radius-sm);
+      background: var(--blue-pale);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .feature-icon svg {
+      width: 18px; height: 18px;
+      stroke: var(--blue-dark);
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .feature-text h4 {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--blue-dark);
+      margin-bottom: 3px;
+    }
+    .feature-text p { font-size: 13px; color: var(--text-mid); }
+
+    /* Form card */
+    .form-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 44px 36px;
+      box-shadow: var(--shadow);
+    }
+    .form-card h3 {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      margin-bottom: 6px;
+    }
+    .form-meta {
+      font-size: 13px;
+      color: var(--text-light);
+      margin-bottom: 28px;
+    }
+
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .field { margin-bottom: 18px; }
+
+    label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-dark);
+      margin-bottom: 7px;
+    }
+    label .req { color: var(--blue-light); margin-left: 2px; }
+
+    input[type=text],
+    input[type=email],
+    input[type=tel],
+    input[type=date],
+    select {
+      width: 100%;
+      padding: 11px 15px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--text-dark);
+      background: var(--white);
+      outline: none;
+      transition: border-color var(--dur), box-shadow var(--dur);
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    input:focus, select:focus {
+      border-color: var(--blue-light);
+      box-shadow: 0 0 0 3px rgba(74,172,232,.13);
+    }
+    input.err, select.err { border-color: #EF4444; }
+
+    .phone-wrap { display: flex; gap: 8px; align-items: center; }
+    .phone-prefix {
+      min-width: 54px;
+      background: var(--blue-pale);
+      color: var(--blue-dark);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-align: center;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      white-space: nowrap;
+      line-height: 1;
+    }
+    .phone-wrap input[type=tel] { flex: 1; width: 0; }
+
+    select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 13px center;
+      padding-right: 38px;
+      cursor: pointer;
+    }
+
+    .err-msg {
+      font-size: 11.5px;
+      color: #EF4444;
+      margin-top: 5px;
+      display: none;
+    }
+    .err-msg.show { display: block; }
+
+    .privacy-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .privacy-row input[type=checkbox] {
+      width: 16px; min-width: 16px; height: 16px;
+      margin-top: 3px;
+      accent-color: var(--blue-dark);
+      cursor: pointer;
+    }
+    .privacy-row label {
+      font-size: 12.5px;
+      color: var(--text-mid);
+      cursor: pointer;
+      margin-bottom: 0;
+    }
+    .privacy-row a { color: var(--blue-light); text-decoration: none; font-weight: 500; }
+    .privacy-row a:hover { text-decoration: underline; }
+
+    .btn-submit {
+      width: 100%;
+      padding: 15px;
+      background: var(--blue-dark);
+      color: var(--white);
+      border: none;
+      border-radius: var(--radius-pill);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 4px 18px rgba(27,43,107,.25);
+      transition: background var(--dur), transform var(--dur), box-shadow var(--dur);
+    }
+    .btn-submit:hover:not(:disabled) {
+      background: var(--blue-light);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(74,172,232,.35);
+    }
+    .btn-submit:disabled { opacity: .6; cursor: not-allowed; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin .9s linear infinite; display: inline-block; }
+
+    /* Success state */
+    .success-msg {
+      display: none;
+      text-align: center;
+      padding: 32px 16px;
+    }
+    .success-msg.show { display: block; }
+    .success-icon {
+      width: 60px; height: 60px;
+      background: linear-gradient(135deg, var(--blue-light), var(--blue-dark));
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 18px;
+    }
+    .success-icon svg {
+      width: 28px; height: 28px;
+      stroke: white; fill: none;
+      stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .success-msg h3 {
+      font-size: 20px; font-weight: 700;
+      color: var(--blue-dark); margin-bottom: 8px;
+    }
+    .success-msg p { font-size: 13.5px; color: var(--text-mid); }
+
+    /* ── FOOTER ────────────────────────────────────────── */
+    footer {
+      background: var(--blue-dark);
+      color: rgba(255,255,255,.72);
+      padding: 64px 24px 32px;
+    }
+    .footer-grid {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 1fr 1.1fr;
+      gap: 48px;
+      padding-bottom: 48px;
+      border-bottom: 1px solid rgba(255,255,255,.1);
+      margin-bottom: 28px;
+    }
+    .footer-logo {
+      height: 38px;
+      margin-bottom: 14px;
+      filter: brightness(0) invert(1);
+      opacity: .88;
+      display: block;
+    }
+    .footer-about { font-size: 13px; line-height: 1.72; max-width: 220px; }
+    .footer-col h5 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--white);
+      margin-bottom: 18px;
+    }
+    .footer-col a {
+      display: block;
+      text-decoration: none;
+      font-size: 13.5px;
+      color: rgba(255,255,255,.62);
+      margin-bottom: 11px;
+      transition: color var(--dur);
+    }
+    .footer-col a:hover { color: var(--white); }
+
+    .contact-item {
+      display: flex;
+      gap: 9px;
+      align-items: flex-start;
+      font-size: 13px;
+      margin-bottom: 11px;
+      color: rgba(255,255,255,.68);
+    }
+    .contact-item svg {
+      width: 15px; height: 15px; min-width: 15px;
+      stroke: var(--blue-light); fill: none;
+      stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+      margin-top: 2px;
+    }
+
+    .footer-bottom {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+    .footer-bottom a {
+      color: rgba(255,255,255,.45);
+      text-decoration: none;
+      margin-left: 20px;
+      transition: color var(--dur);
+    }
+    .footer-bottom a:hover { color: var(--white); }
+
+    /* ── WHATSAPP ───────────────────────────────────────── */
+    .wa-btn {
+      position: fixed;
+      bottom: 28px;
+      left: 28px;
+      z-index: 1000;
+      width: 54px; height: 54px;
+      background: #25D366;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      text-decoration: none;
+      box-shadow: 0 4px 20px rgba(37,211,102,.4);
+      transition: transform var(--dur), box-shadow var(--dur);
+    }
+    .wa-btn:hover {
+      transform: scale(1.1) translateY(-2px);
+      box-shadow: 0 8px 32px rgba(37,211,102,.5);
+    }
+    .wa-btn svg { width: 28px; height: 28px; fill: #fff; }
+
+    /* ── RESPONSIVE ────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 0; text-align: center; }
+      .hero-visual { display: none; }
+      .hero p, .hero-btns { margin-left: auto; margin-right: auto; }
+      .hero-btns { justify-content: center; }
+      .cards-grid { grid-template-columns: 1fr 1fr; }
+      .appt-grid { grid-template-columns: 1fr; gap: 44px; }
+      .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+    }
+
+    @media (max-width: 768px) {
+      section { padding: 72px 20px; }
+
+      /* nav mobile */
+      nav {
+        display: none;
+        position: fixed;
+        inset: 70px 0 auto 0;
+        background: var(--white);
+        flex-direction: column;
+        align-items: stretch;
+        padding: 16px 20px 20px;
+        border-bottom: 1px solid var(--border);
+        box-shadow: var(--shadow);
+        gap: 0;
+      }
+      nav.open { display: flex; }
+      nav a {
+        padding: 13px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 15px;
+      }
+      nav a:last-child { border-bottom: none; }
+      .nav-cta {
+        background: transparent !important;
+        color: var(--blue-dark) !important;
+        border-radius: 0;
+        padding: 13px 0 !important;
+        box-shadow: none !important;
+      }
+      .hamburger { display: flex; }
+
+      .cards-grid { grid-template-columns: 1fr; }
+      .field-row { grid-template-columns: 1fr; }
+      .form-card { padding: 28px 20px; }
+      .footer-grid { grid-template-columns: 1fr; gap: 28px; }
+      .footer-bottom { flex-direction: column; gap: 10px; text-align: center; }
+      .footer-bottom a { margin-left: 10px; }
+
+      .wa-btn { bottom: 20px; left: 18px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════ HEADER ═══════════════════════════ -->
+<header id="header">
+  <div class="header-inner">
+    <a href="#inicio" class="logo">
+      <img src="brand assets/logotipo_fundobranco.png" alt="CliTrion Medical Clinic">
+    </a>
+    <nav id="nav">
+      <a href="#servicos">Serviços</a>
+      <a href="#marcacao">Marcações</a>
+      <a href="#contactos">Contactos</a>
+      <a href="#marcacao" class="nav-cta">Marcar Consulta</a>
+    </nav>
+    <button class="hamburger" id="hamburger" aria-label="Abrir menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<!-- ════════════════════════════ HERO ════════════════════════════ -->
+<section class="hero" id="inicio">
+  <div class="hero-grid">
+    <div class="hero-content">
+      <div class="hero-pill reveal fade-only">Excelência em saúde</div>
+      <h1 class="reveal d1">
+        Saúde com <em>precisão</em><br>e cuidado humano
+      </h1>
+      <p class="reveal d2">
+        Na CliTrion cada consulta é uma parceria. Combinamos tecnologia avançada com um atendimento personalizado para cuidar de si e da sua família.
+      </p>
+      <div class="hero-btns reveal d3">
+        <a href="#marcacao" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Marcar Consulta
+        </a>
+        <a href="#servicos" class="btn btn-outline">Ver Serviços</a>
+      </div>
+    </div>
+
+    <div class="hero-visual reveal fade-only d2">
+      <div class="hero-card">
+        <div class="stats-grid">
+          <div class="stat">
+            <strong>+5K</strong>
+            <span>Pacientes ativos</span>
+          </div>
+          <div class="stat">
+            <strong>15+</strong>
+            <span>Anos de experiência</span>
+          </div>
+          <div class="stat">
+            <strong>98%</strong>
+            <span>Satisfação</span>
+          </div>
+          <div class="stat">
+            <strong>3</strong>
+            <span>Especialidades</span>
+          </div>
+        </div>
+        <div class="team-strip">
+          <div class="avatars">
+            <div class="av">AM</div>
+            <div class="av">LP</div>
+            <div class="av">RF</div>
+          </div>
+          <div class="team-text">
+            <strong>Equipa médica dedicada</strong>
+            Especialistas ao seu serviço
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════ SERVICES ══════════════════════════ -->
+<section class="services" id="servicos">
+  <div class="container">
+    <div class="services-header centered">
+      <div class="section-tag reveal fade-only">Especialidades</div>
+      <h2 class="section-title reveal d1">Serviços pensados para si</h2>
+      <p class="section-sub reveal d2">Uma equipa multidisciplinar pronta para responder às suas necessidades de saúde com rigor e empatia.</p>
+    </div>
+    <div class="cards-grid">
+
+      <div class="card reveal">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+        <h3>Medicina Geral</h3>
+        <p>Acompanhamento clínico completo do adulto, com foco na prevenção, diagnóstico e gestão de doenças crónicas e agudas.</p>
+        <a href="#marcacao" class="card-link">
+          Marcar consulta
+          <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+
+      <div class="card reveal d1">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        </div>
+        <h3>Pediatria</h3>
+        <p>Cuidados especializados para bebés, crianças e adolescentes, desde o desenvolvimento até ao rastreio e vacinação.</p>
+        <a href="#marcacao" class="card-link">
+          Marcar consulta
+          <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+
+      <div class="card reveal d2">
+        <div class="card-icon">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+        </div>
+        <h3>Psicologia</h3>
+        <p>Apoio psicológico para adultos e jovens, com avaliações clínicas, terapia individual e gestão do bem-estar emocional.</p>
+        <a href="#marcacao" class="card-link">
+          Marcar consulta
+          <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </a>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════════════════ APPOINTMENT ═══════════════════════ -->
+<section class="appointment" id="marcacao">
+  <div class="appt-grid">
+    <div class="appt-info">
+      <div class="section-tag reveal fade-only">Marcação online</div>
+      <h2 class="section-title reveal d1">Marque a sua consulta<br>com facilidade</h2>
+      <p class="section-sub reveal d2">
+        Preencha o formulário e a nossa equipa entrará em contacto em até 24 horas para confirmar a sua marcação.
+      </p>
+
+      <div class="feature-row reveal d1">
+        <div class="feature-icon">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div class="feature-text">
+          <h4>Resposta rápida</h4>
+          <p>Confirmação em até 24 horas úteis</p>
+        </div>
+      </div>
+
+      <div class="feature-row reveal d2">
+        <div class="feature-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <div class="feature-text">
+          <h4>Dados protegidos</h4>
+          <p>Informação tratada com total confidencialidade</p>
+        </div>
+      </div>
+
+      <div class="feature-row reveal d3">
+        <div class="feature-icon">
+          <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13 19.79 19.79 0 0 1 1.61 4.44 2 2 0 0 1 3.58 2.22h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.29 6.29l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        </div>
+        <div class="feature-text">
+          <h4>Atendimento personalizado</h4>
+          <p>A nossa equipa liga-lhe para confirmar todos os detalhes</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-card reveal d1">
+      <h3>Formulário de marcação</h3>
+      <p class="form-meta">Campos assinalados com * são obrigatórios</p>
+
+      <form id="apptForm" novalidate>
+        <div class="field-row">
+          <div class="field">
+            <label for="fName">Primeiro Nome <span class="req">*</span></label>
+            <input type="text" id="fName" placeholder="ex: Ana" autocomplete="given-name">
+            <span class="err-msg" id="fNameErr">Introduza o seu primeiro nome.</span>
+          </div>
+          <div class="field">
+            <label for="lName">Apelido <span class="req">*</span></label>
+            <input type="text" id="lName" placeholder="ex: Santos" autocomplete="family-name">
+            <span class="err-msg" id="lNameErr">Introduza o seu apelido.</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="phone">Telefone <span class="req">*</span></label>
+          <div class="phone-wrap">
+            <input type="tel" id="phone" placeholder="ex: 911 111 111" autocomplete="tel" inputmode="numeric">
+            <span class="phone-prefix">+351</span>
+          </div>
+          <span class="err-msg" id="phoneErr">Introduza um número de telefone válido (9 dígitos).</span>
+        </div>
+
+        <div class="field">
+          <label for="email">Email <span class="req">*</span></label>
+          <input type="email" id="email" placeholder="ex: ana.santos@email.com" autocomplete="email">
+          <span class="err-msg" id="emailErr">Introduza um endereço de email válido.</span>
+        </div>
+
+        <div class="field">
+          <label for="consult">Tipo de Consulta <span class="req">*</span></label>
+          <select id="consult">
+            <option value="">Selecione uma especialidade</option>
+            <option value="medicina-geral">Medicina Geral</option>
+            <option value="pediatria">Pediatria</option>
+            <option value="psicologia">Psicologia</option>
+          </select>
+          <span class="err-msg" id="consultErr">Selecione o tipo de consulta.</span>
+        </div>
+
+        <div class="field">
+          <label for="dateField">Data Preferida <span class="req">*</span></label>
+          <input type="date" id="dateField">
+          <span class="err-msg" id="dateErr">Selecione uma data futura.</span>
+        </div>
+
+        <div class="privacy-row">
+          <input type="checkbox" id="privacy">
+          <label for="privacy">
+            Li e aceito a <a href="#">Política de Privacidade</a> da CliTrion Medical Clinic <span class="req">*</span>
+          </label>
+        </div>
+        <span class="err-msg" id="privacyErr" style="margin-top:-10px;margin-bottom:14px;">Deve aceitar a Política de Privacidade para continuar.</span>
+
+        <button type="submit" class="btn-submit" id="submitBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          Enviar Pedido de Marcação
+        </button>
+      </form>
+
+      <div class="success-msg" id="successMsg">
+        <div class="success-icon">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <h3>Pedido enviado com sucesso!</h3>
+        <p>Obrigado pelo seu pedido. A nossa equipa irá contactá-lo/a em breve para confirmar a sua consulta.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════ FOOTER ══════════════════════════ -->
+<footer id="contactos">
+  <div class="footer-grid">
+    <div>
+      <img src="brand assets/logotipo_fundobranco.png" alt="CliTrion Medical Clinic" class="footer-logo">
+      <p class="footer-about">Saúde com precisão, humanidade e excelência clínica ao serviço de si e da sua família.</p>
+    </div>
+    <div class="footer-col">
+      <h5>Serviços</h5>
+      <a href="#marcacao">Medicina Geral</a>
+      <a href="#marcacao">Pediatria</a>
+      <a href="#marcacao">Psicologia</a>
+    </div>
+    <div class="footer-col">
+      <h5>Clínica</h5>
+      <a href="#inicio">Início</a>
+      <a href="#servicos">Especialidades</a>
+      <a href="#marcacao">Marcações</a>
+      <a href="#">Política de Privacidade</a>
+    </div>
+    <div class="footer-col">
+      <h5>Contactos</h5>
+      <div class="contact-item">
+        <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+        <span>Rua da Saúde, 42<br>1050-100 Lisboa</span>
+      </div>
+      <div class="contact-item">
+        <svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 13 19.79 19.79 0 0 1 1.61 4.44 2 2 0 0 1 3.58 2.22h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 9.91a16 16 0 0 0 6.29 6.29l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        +351 210 000 000
+      </div>
+      <div class="contact-item">
+        <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        geral@clitrionclinic.pt
+      </div>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>© 2025 CliTrion Medical Clinic. Todos os direitos reservados.</span>
+    <div>
+      <a href="#">Política de Privacidade</a>
+      <a href="#">Termos de Uso</a>
+    </div>
+  </div>
+</footer>
+
+<!-- ══════════════════════════ WHATSAPP ═══════════════════════════ -->
+<a href="https://wa.me/351900000000" class="wa-btn" target="_blank" rel="noopener noreferrer" aria-label="Contactar pelo WhatsApp">
+  <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
+  </svg>
+</a>
+
+<script>
+  /* ── Scroll reveal ──────────────────────────────────── */
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+  }, { threshold: 0.12, rootMargin: '0px 0px -36px 0px' });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  /* ── Header shadow on scroll ────────────────────────── */
+  const hdr = document.getElementById('header');
+  window.addEventListener('scroll', () => hdr.classList.toggle('scrolled', window.scrollY > 16), { passive: true });
+
+  /* ── Mobile hamburger ───────────────────────────────── */
+  const nav = document.getElementById('nav');
+  const btn = document.getElementById('hamburger');
+  btn.addEventListener('click', () => {
+    const open = nav.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open);
+  });
+  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
+    nav.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  }));
+
+  /* ── Min date for date input ────────────────────────── */
+  const df = document.getElementById('dateField');
+  const tmrw = new Date(); tmrw.setDate(tmrw.getDate() + 1);
+  df.min = tmrw.toISOString().split('T')[0];
+
+  /* ── Form validation ────────────────────────────────── */
+  const form = document.getElementById('apptForm');
+
+  function setErr(id, errId, show) {
+    const el = document.getElementById(id);
+    const em = document.getElementById(errId);
+    if (show) { el.classList.add('err'); em.classList.add('show'); }
+    else       { el.classList.remove('err'); em.classList.remove('show'); }
+  }
+
+  function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+  function validPhone(v) { return /^\d{9}$/.test(v.replace(/[\s\-]/g, '')); }
+
+  /* Live clear on change */
+  [['fName','fNameErr'],['lName','lNameErr'],['email','emailErr'],['phone','phoneErr'],['consult','consultErr'],['dateField','dateErr']].forEach(([id, eid]) => {
+    document.getElementById(id).addEventListener('input', () => setErr(id, eid, false));
+  });
+  document.getElementById('privacy').addEventListener('change', () => {
+    document.getElementById('privacyErr').classList.remove('show');
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let ok = true;
+
+    const fName   = document.getElementById('fName').value.trim();
+    const lName   = document.getElementById('lName').value.trim();
+    const phone   = document.getElementById('phone').value.trim();
+    const email   = document.getElementById('email').value.trim();
+    const consult = document.getElementById('consult').value;
+    const date    = document.getElementById('dateField').value;
+    const privacy = document.getElementById('privacy').checked;
+
+    setErr('fName',     'fNameErr',   !fName);   if (!fName)   ok = false;
+    setErr('lName',     'lNameErr',   !lName);   if (!lName)   ok = false;
+    setErr('phone',     'phoneErr',   !validPhone(phone));  if (!validPhone(phone))  ok = false;
+    setErr('email',     'emailErr',   !validEmail(email));  if (!validEmail(email))  ok = false;
+    setErr('consult',   'consultErr', !consult); if (!consult) ok = false;
+    setErr('dateField', 'dateErr',    !date);    if (!date)    ok = false;
+
+    const pe = document.getElementById('privacyErr');
+    if (!privacy) { pe.classList.add('show'); ok = false; }
+    else pe.classList.remove('show');
+
+    if (!ok) {
+      const firstErr = form.querySelector('.err');
+      if (firstErr) firstErr.focus();
+      return;
+    }
+
+    const submitBtn = document.getElementById('submitBtn');
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `
+      <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+        <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/>
+        <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+        <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
+      </svg> A enviar...`;
+
+    try {
+      const N8N_URL = window.CLITRION_N8N_URL || 'http://localhost:5678';
+      await fetch(`${N8N_URL}/webhook/clitrion-marcacao`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName:     fName,
+          lastName:      lName,
+          phone:         phone,
+          email:         email,
+          consultType:   consult,
+          preferredDate: date
+        })
+      });
+    } catch (_) {
+      /* webhook indisponível — continua a mostrar confirmação ao utilizador */
+    }
+
+    form.style.display = 'none';
+    document.getElementById('successMsg').classList.add('show');
+  });
+</script>
+</body>
+</html>

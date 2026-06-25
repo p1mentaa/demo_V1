@@ -1,0 +1,101 @@
+{
+  "name": "05 | Human Escalation Handler",
+  "nodes": [
+    {
+      "id": "trigger-escalate",
+      "name": "Escalation Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-escalate-human",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-escalate-human",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "parse-escalation",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nreturn [{\n  json: {\n    conversation_id: body.conversation_id,\n    patient_id: body.patient_id,\n    reason: body.reason || 'Paciente solicitou atendimento humano'\n  }\n}];"
+      }
+    },
+    {
+      "id": "pg-mark-escalated",
+      "name": "Mark Conversation Escalated",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE conversations\nSET status = 'waiting_human', escalated_at = NOW()\nWHERE id = '{{ $json.conversation_id }}'::UUID;\n\nINSERT INTO audit_events (entity_type, entity_id, event_type, payload, created_by)\nVALUES (\n  'conversation',\n  '{{ $json.conversation_id }}'::UUID,\n  'conversation.escalated_to_human',\n  jsonb_build_object('reason', '{{ $json.reason }}', 'patient_id', '{{ $json.patient_id }}'),\n  'ai_agent'\n);\n\n-- Get patient info for notification\nSELECT p.name, p.phone FROM patients p WHERE p.id = '{{ $json.patient_id }}'::UUID;",
+        "options": {}
+      }
+    },
+    {
+      "id": "notify-human-team",
+      "name": "Notify Human Team (WhatsApp)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $env.HUMAN_ESCALATION_PHONE }}" },
+            { "name": "text", "value": "=🚨 *ESCALADA PARA HUMANO*\n\nPaciente: *{{ $json.name }}*\nTelefone: {{ $json.phone }}\nMotivo: {{ $('Parse Input').first().json.reason }}\n\nResponda ao paciente no WhatsApp: {{ $json.phone }}\n\n_CliTrion AI System_" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "respond-patient-escalation",
+      "name": "Respond to Patient",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 420],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"escalated\": true, \"message\": \"Um membro da nossa equipa entrará em contacto consigo brevemente. O nosso horário de atendimento é segunda a sexta, das 9h às 17h30. Para urgências, ligue para o 112.\" }",
+        "options": { "responseCode": 200 }
+      }
+    }
+  ],
+  "connections": {
+    "Escalation Webhook": {
+      "main": [[{ "node": "Parse Input", "type": "main", "index": 0 }]]
+    },
+    "Parse Input": {
+      "main": [[{ "node": "Mark Conversation Escalated", "type": "main", "index": 0 }]]
+    },
+    "Mark Conversation Escalated": {
+      "main": [
+        [{ "node": "Notify Human Team (WhatsApp)", "type": "main", "index": 0 }],
+        [{ "node": "Respond to Patient", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["escalation", "human-handoff"]
+}

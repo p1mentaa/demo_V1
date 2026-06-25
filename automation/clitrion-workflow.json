@@ -1,0 +1,250 @@
+{
+  "name": "CliTrion - Sistema Completo",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clitrion-marcacao",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "name": "Webhook Formulário",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": "SEU_SHEET_ID",
+        "sheetName": "Marcações",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Nome": "={{ $json.body.firstName }} {{ $json.body.lastName }}",
+            "Telefone": "={{ $json.body.phone }}",
+            "Email": "={{ $json.body.email }}",
+            "Tipo de Consulta": "={{ $json.body.consultType }}",
+            "Data Preferida": "={{ $json.body.preferredDate }}",
+            "Data Submissão": "={{ $now.toISO() }}",
+            "Estado": "Pendente",
+            "Última Consulta": "={{ $json.body.preferredDate }}"
+          }
+        },
+        "options": {}
+      },
+      "name": "Guardar no Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "calendar": "primary",
+        "start": "={{ $json.body.preferredDate }}T09:00:00",
+        "end": "={{ $json.body.preferredDate }}T09:30:00",
+        "additionalFields": {
+          "summary": "Consulta - {{ $json.body.firstName }} {{ $json.body.lastName }}",
+          "description": "Tipo: {{ $json.body.consultType }}\nTelefone: {{ $json.body.phone }}\nEmail: {{ $json.body.email }}",
+          "location": "CliTrion Medical Clinic"
+        }
+      },
+      "name": "Criar Evento Calendário",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1,
+      "position": [460, 380]
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinica@clitrion.pt",
+        "toEmail": "={{ $json.body.email }}",
+        "subject": "✅ Marcação Recebida - CliTrion Medical Clinic",
+        "emailType": "html",
+        "message": "<h2>Olá {{ $json.body.firstName }},</h2><p>Recebemos o seu pedido de marcação.</p><ul><li><strong>Especialidade:</strong> {{ $json.body.consultType }}</li><li><strong>Data preferida:</strong> {{ $json.body.preferredDate }}</li></ul><p>A nossa equipa entrará em contacto em até 24 horas para confirmar.</p><p>Obrigado,<br><strong>CliTrion Medical Clinic</strong></p>"
+      },
+      "name": "Email Confirmação",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [460, 560]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"message\": \"Pedido recebido com sucesso\" }"
+      },
+      "name": "Resposta Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Trigger Diário 8h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 700]
+    },
+    {
+      "parameters": {
+        "operation": "readAllRows",
+        "documentId": "SEU_SHEET_ID",
+        "sheetName": "Marcações",
+        "options": {}
+      },
+      "name": "Ler Marcações",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [460, 700]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json['Estado'] }}",
+              "operation": "equals",
+              "value2": "Pendente"
+            }
+          ],
+          "dateTime": [
+            {
+              "value1": "={{ $json['Data Preferida'] }}",
+              "operation": "equals",
+              "value2": "={{ $now.plus({days: 1}).toISODate() }}"
+            }
+          ]
+        }
+      },
+      "name": "Filtro Lembrete 24h",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 700]
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinica@clitrion.pt",
+        "toEmail": "={{ $json['Email'] }}",
+        "subject": "⏰ Lembrete - Consulta Amanhã na CliTrion",
+        "emailType": "html",
+        "message": "<h2>Olá {{ $json['Nome'] }},</h2><p>Este é um lembrete de que tem uma consulta marcada para <strong>amanhã</strong>.</p><ul><li><strong>Especialidade:</strong> {{ $json['Tipo de Consulta'] }}</li><li><strong>Data:</strong> {{ $json['Data Preferida'] }}</li></ul><p>Caso precise de remarcar, contacte-nos com antecedência.</p><p><strong>CliTrion Medical Clinic</strong></p>"
+      },
+      "name": "Email Lembrete 24h",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [900, 650]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      },
+      "name": "Trigger Semanal Segunda",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 950]
+    },
+    {
+      "parameters": {
+        "operation": "readAllRows",
+        "documentId": "SEU_SHEET_ID",
+        "sheetName": "Marcações",
+        "options": {}
+      },
+      "name": "Ler Pacientes",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [460, 950]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "dateTime": [
+            {
+              "value1": "={{ $json['Última Consulta'] }}",
+              "operation": "before",
+              "value2": "={{ $now.minus({days: 90}).toISODate() }}"
+            }
+          ]
+        }
+      },
+      "name": "Filtro Inativos 3 Meses",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 950]
+    },
+    {
+      "parameters": {
+        "fromEmail": "clinica@clitrion.pt",
+        "toEmail": "={{ $json['Email'] }}",
+        "subject": "💙 Sentimos a sua falta - CliTrion Medical Clinic",
+        "emailType": "html",
+        "message": "<h2>Olá {{ $json['Nome'] }},</h2><p>Reparámos que não o/a vemos há algum tempo e queríamos saber como está.</p><p>A sua saúde é a nossa prioridade. Se precisar de uma consulta de rotina ou tiver alguma preocupação, estamos aqui para si.</p><p>Marque já a sua consulta — é rápido e fácil.</p><a href='https://clitrion.pt/#marcacao' style='background:#1B2B6B;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;margin-top:12px;'>Marcar Consulta</a><br><br><p><strong>CliTrion Medical Clinic</strong></p>"
+      },
+      "name": "Email Reativação",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [900, 950]
+    }
+  ],
+  "connections": {
+    "Webhook Formulário": {
+      "main": [
+        [
+          { "node": "Guardar no Sheets", "type": "main", "index": 0 },
+          { "node": "Criar Evento Calendário", "type": "main", "index": 0 },
+          { "node": "Email Confirmação", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Guardar no Sheets": {
+      "main": [
+        [{ "node": "Resposta Webhook", "type": "main", "index": 0 }]
+      ]
+    },
+    "Trigger Diário 8h": {
+      "main": [
+        [{ "node": "Ler Marcações", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ler Marcações": {
+      "main": [
+        [{ "node": "Filtro Lembrete 24h", "type": "main", "index": 0 }]
+      ]
+    },
+    "Filtro Lembrete 24h": {
+      "main": [
+        [{ "node": "Email Lembrete 24h", "type": "main", "index": 0 }]
+      ]
+    },
+    "Trigger Semanal Segunda": {
+      "main": [
+        [{ "node": "Ler Pacientes", "type": "main", "index": 0 }]
+      ]
+    },
+    "Ler Pacientes": {
+      "main": [
+        [{ "node": "Filtro Inativos 3 Meses", "type": "main", "index": 0 }]
+      ]
+    },
+    "Filtro Inativos 3 Meses": {
+      "main": [
+        [{ "node": "Email Reativação", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}

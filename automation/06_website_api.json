@@ -1,0 +1,200 @@
+{
+  "name": "06 | Website API (Disponibilidade + Agendamento Direto)",
+  "nodes": [
+    {
+      "id": "trigger-disponibilidade",
+      "name": "Webhook Disponibilidade",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 200],
+      "webhookId": "clitrion-disponibilidade",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "clitrion-disponibilidade",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "*" }
+      }
+    },
+    {
+      "id": "pg-occupied-slots",
+      "name": "Get Occupied Slots",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 200],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  TO_CHAR(start_at AT TIME ZONE 'Europe/Lisbon', 'YYYY-MM-DD') as slot_date,\n  TO_CHAR(start_at AT TIME ZONE 'Europe/Lisbon', 'HH24:MI') as slot_time\nFROM appointments\nWHERE doctor_id = '{{ $env.DOCTOR_ID || '00000000-0000-0000-0000-000000000002' }}'::UUID\n  AND status NOT IN ('cancelled')\n  AND start_at BETWEEN NOW() AND NOW() + INTERVAL '21 days'\nORDER BY start_at;",
+        "options": {}
+      }
+    },
+    {
+      "id": "format-occupied",
+      "name": "Format Occupied Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 200],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(i => i.json);\nconst ocupados = {};\nfor (const row of rows) {\n  if (!row.slot_date) continue;\n  if (!ocupados[row.slot_date]) ocupados[row.slot_date] = [];\n  ocupados[row.slot_date].push(row.slot_time);\n}\nreturn [{ json: { ocupados } }];"
+      }
+    },
+    {
+      "id": "respond-disponibilidade",
+      "name": "Respond Disponibilidade",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Access-Control-Allow-Origin", "value": "*" },
+              { "name": "Cache-Control", "value": "no-cache" }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "trigger-agendamento",
+      "name": "Webhook Agendamento Direto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 500],
+      "webhookId": "clitrion-agendamento",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clitrion-agendamento",
+        "responseMode": "responseNode",
+        "options": { "allowedOrigins": "*" }
+      }
+    },
+    {
+      "id": "parse-agendamento",
+      "name": "Parse Booking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 500],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\nif (!body.hora) throw new Error('MISSING: hora é obrigatório');\nif (!body.data) throw new Error('MISSING: data é obrigatório');\nif (!body.email && !body.phone) throw new Error('MISSING: email ou phone necessário para identificar paciente');\n\n// Build datetime in Europe/Lisbon timezone\nconst [year, month, day] = body.data.split('-').map(Number);\nconst [hour, minute] = body.hora.split(':').map(Number);\n\n// Create UTC datetime from Lisbon time (UTC+0 winter, UTC+1 summer)\n// n8n runs in the GENERIC_TIMEZONE so we just use the string directly\nconst startAt = `${body.data}T${body.hora}:00`;\n\nreturn [{\n  json: {\n    phone: body.phone || null,\n    email: body.email || null,\n    nome: body.nome || body.name || null,\n    consulta: body.consulta || body.specialty || 'Medicina Geral e Familiar',\n    start_at: startAt,\n    clinic_id: $env.CLINIC_ID || '00000000-0000-0000-0000-000000000001',\n    doctor_id: $env.DOCTOR_ID || '00000000-0000-0000-0000-000000000002'\n  }\n}];"
+      }
+    },
+    {
+      "id": "upsert-patient-direct",
+      "name": "Upsert Patient",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 500],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT row_to_json(p.*) as patient\nFROM upsert_patient(\n  '{{ $json.clinic_id }}'::UUID,\n  COALESCE('{{ $json.phone }}', '{{ $json.email }}', 'website_direct'),\n  '{{ ($json.nome || '').replace(/'/g, \"''\") }}'::TEXT,\n  '{{ ($json.email || '').replace(/'/g, \"''\") }}'::TEXT,\n  'website'::TEXT\n) p;",
+        "options": {}
+      }
+    },
+    {
+      "id": "book-direct",
+      "name": "Book Appointment Direct",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [900, 500],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT row_to_json(a.*) as appointment\nFROM book_appointment(\n  '{{ $('Parse Booking').first().json.clinic_id }}'::UUID,\n  '{{ $json.patient.id }}'::UUID,\n  '{{ $('Parse Booking').first().json.doctor_id }}'::UUID,\n  '{{ $('Parse Booking').first().json.consulta }}'::TEXT,\n  '{{ $('Parse Booking').first().json.start_at }}'::TIMESTAMPTZ,\n  ('{{ $('Parse Booking').first().json.start_at }}'::TIMESTAMPTZ + INTERVAL '30 minutes')::TIMESTAMPTZ\n) a;",
+        "options": {}
+      }
+    },
+    {
+      "id": "send-confirmation-whatsapp",
+      "name": "Send Confirmation WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1100, 460],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $('Parse Booking').first().json.phone }}" },
+            { "name": "text", "value": "=✅ *Consulta confirmada!*\n\nOlá {{ $('Parse Booking').first().json.nome }}!\n\n📅 Data: *{{ $('Parse Booking').first().json.data }}* às *{{ $('Parse Booking').first().json.hora }}*\n🏥 Especialidade: *{{ $('Parse Booking').first().json.consulta }}*\n📍 CliTrion Medical Clinic\n\nReceberá um lembrete 24h antes. Para cancelar ou remarcar, envie mensagem aqui.\n\n_CliTrion Medical Clinic_ 💙" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "respond-agendamento-ok",
+      "name": "Respond Booking OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1300, 500],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, appointment: $('Book Appointment Direct').first().json.appointment }) }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              { "name": "Access-Control-Allow-Origin", "value": "*" }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Disponibilidade": {
+      "main": [[{ "node": "Get Occupied Slots", "type": "main", "index": 0 }]]
+    },
+    "Get Occupied Slots": {
+      "main": [[{ "node": "Format Occupied Slots", "type": "main", "index": 0 }]]
+    },
+    "Format Occupied Slots": {
+      "main": [[{ "node": "Respond Disponibilidade", "type": "main", "index": 0 }]]
+    },
+    "Webhook Agendamento Direto": {
+      "main": [[{ "node": "Parse Booking", "type": "main", "index": 0 }]]
+    },
+    "Parse Booking": {
+      "main": [[{ "node": "Upsert Patient", "type": "main", "index": 0 }]]
+    },
+    "Upsert Patient": {
+      "main": [[{ "node": "Book Appointment Direct", "type": "main", "index": 0 }]]
+    },
+    "Book Appointment Direct": {
+      "main": [[{ "node": "Send Confirmation WhatsApp", "type": "main", "index": 0 }]]
+    },
+    "Send Confirmation WhatsApp": {
+      "main": [[{ "node": "Respond Booking OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["main", "website", "api"]
+}

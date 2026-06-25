@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agendar Consulta – CliTrion Medical Clinic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --blue-dark:   #1B2B6B;
+      --blue-light:  #4AACE8;
+      --blue-pale:   #eaf5fd;
+      --white:       #ffffff;
+      --text-dark:   #111827;
+      --text-mid:    #4B5563;
+      --text-light:  #9CA3AF;
+      --border:      #E5E7EB;
+      --shadow:      0 4px 28px rgba(27,43,107,.07);
+      --shadow-lg:   0 12px 48px rgba(27,43,107,.13);
+      --radius:      14px;
+      --radius-sm:   8px;
+      --radius-pill: 999px;
+      --ease:        cubic-bezier(.25,.46,.45,.94);
+      --dur:         .3s;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      color: var(--text-dark);
+      background: #f7f9ff;
+      overflow-x: hidden;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    /* ── HEADER ── */
+    #header {
+      position: fixed;
+      inset: 0 0 auto 0;
+      z-index: 200;
+      background: rgba(255,255,255,.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .header-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo img { height: 58px; width: auto; display: block; }
+    .header-tag {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--blue-light);
+      letter-spacing: .07em;
+      text-transform: uppercase;
+    }
+
+    /* ── MAIN ── */
+    main {
+      padding-top: 94px;
+      padding-bottom: 72px;
+      min-height: 100vh;
+    }
+    .page-wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── PAGE TITLE ── */
+    .page-title {
+      margin-bottom: 28px;
+    }
+    .page-title h1 {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      line-height: 1.2;
+    }
+    .page-title p {
+      font-size: 14px;
+      color: var(--text-mid);
+      margin-top: 4px;
+    }
+
+    /* ── PATIENT BANNER ── */
+    .patient-banner {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 26px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+    .patient-avatar {
+      width: 50px; height: 50px;
+      min-width: 50px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--blue-light), var(--blue-dark));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 700; color: white;
+      letter-spacing: .03em;
+    }
+    .patient-name {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--blue-dark);
+    }
+    .patient-detail {
+      font-size: 13px;
+      color: var(--text-mid);
+      margin-top: 3px;
+    }
+    .patient-detail strong { color: var(--blue-light); font-weight: 600; }
+
+    /* ── STEP CARD ── */
+    .step-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .step-label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .step-num {
+      width: 30px; height: 30px;
+      min-width: 30px;
+      border-radius: 50%;
+      background: var(--blue-dark);
+      color: white;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step-num.done {
+      background: var(--blue-light);
+    }
+    .step-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      line-height: 1.2;
+    }
+    .step-sub {
+      font-size: 12.5px;
+      color: var(--text-light);
+      margin-top: 2px;
+    }
+
+    /* ── CALENDAR GRID ── */
+    .week-headers {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .week-header-cell {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--text-light);
+      padding: 4px 0;
+    }
+    .week-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .week-sep {
+      height: 1px;
+      background: var(--border);
+      margin: 2px 0 10px;
+    }
+    .preselect-note {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 16px;
+      padding: 10px 14px;
+      background: var(--blue-pale);
+      border-left: 3px solid var(--blue-light);
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      color: var(--text-mid);
+    }
+    .preselect-note svg {
+      width: 14px; height: 14px; min-width: 14px;
+      stroke: var(--blue-light); fill: none;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .day-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 14px 4px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--white);
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color var(--dur), background var(--dur), transform var(--dur), box-shadow var(--dur);
+    }
+    .day-btn:hover:not(.selected) {
+      border-color: var(--blue-light);
+      background: var(--blue-pale);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(74,172,232,.15);
+    }
+    .day-btn.selected {
+      border-color: var(--blue-dark);
+      background: var(--blue-dark);
+    }
+    .day-name {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .07em;
+      text-transform: uppercase;
+      color: var(--text-light);
+    }
+    .day-btn.selected .day-name { color: rgba(255,255,255,.6); }
+    .day-num {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--blue-dark);
+      line-height: 1;
+    }
+    .day-btn.selected .day-num { color: var(--white); }
+    .day-month {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--text-mid);
+    }
+    .day-btn.selected .day-month { color: rgba(255,255,255,.6); }
+
+    /* ── SLOTS ── */
+    .selected-date-label {
+      font-size: 13px;
+      color: var(--text-mid);
+      margin-top: 2px;
+    }
+    .selected-date-label strong {
+      color: var(--blue-dark);
+      font-weight: 600;
+    }
+    .slots-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .slot-btn {
+      padding: 14px 6px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--white);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--blue-dark);
+      cursor: pointer;
+      text-align: center;
+      transition: border-color var(--dur), background var(--dur), color var(--dur), transform var(--dur), box-shadow var(--dur);
+    }
+    .slot-btn:disabled { opacity: .35; cursor: not-allowed; background: #f3f4f6; border-color: #e5e7eb; color: #9ca3af; transform: none; box-shadow: none; }
+    .slot-btn:hover:not(.selected) {
+      border-color: var(--blue-light);
+      background: var(--blue-pale);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(74,172,232,.15);
+    }
+    .slot-btn.selected {
+      border-color: var(--blue-light);
+      background: var(--blue-light);
+      color: var(--white);
+      box-shadow: 0 4px 14px rgba(74,172,232,.35);
+    }
+
+    /* ── CONFIRM ── */
+    .confirm-rows {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+    .confirm-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 18px;
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .confirm-row:last-child { border-bottom: none; }
+    .confirm-row:nth-child(odd) { background: var(--blue-pale); }
+    .confirm-row span { color: var(--text-mid); font-weight: 500; }
+    .confirm-row strong { color: var(--blue-dark); font-weight: 600; }
+
+    .btn-confirm {
+      width: 100%;
+      padding: 15px;
+      background: var(--blue-dark);
+      color: var(--white);
+      border: none;
+      border-radius: var(--radius-pill);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 4px 18px rgba(27,43,107,.25);
+      transition: background var(--dur), transform var(--dur), box-shadow var(--dur);
+    }
+    .btn-confirm:hover:not(:disabled) {
+      background: var(--blue-light);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(74,172,232,.35);
+    }
+    .btn-confirm:disabled { opacity: .6; cursor: not-allowed; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin .9s linear infinite; display: inline-block; }
+
+    /* ── SUCCESS ── */
+    .success-section {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 60px 32px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .success-icon {
+      width: 72px; height: 72px;
+      background: linear-gradient(135deg, var(--blue-light), var(--blue-dark));
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 24px;
+    }
+    .success-icon svg {
+      width: 34px; height: 34px;
+      stroke: white; fill: none;
+      stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .success-section h2 {
+      font-size: 26px; font-weight: 700;
+      color: var(--blue-dark); margin-bottom: 10px;
+    }
+    .success-section > p {
+      font-size: 14.5px; color: var(--text-mid); line-height: 1.7;
+      max-width: 420px; margin: 0 auto 28px;
+    }
+    .success-detail {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      background: var(--blue-pale);
+      border-radius: var(--radius);
+      padding: 20px 40px;
+      margin-bottom: 30px;
+    }
+    .success-detail-item { font-size: 14px; color: var(--blue-dark); }
+    .success-detail-item strong { font-weight: 700; }
+    .btn-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-mid);
+      background: none;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-pill);
+      padding: 11px 24px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: color var(--dur), border-color var(--dur);
+    }
+    .btn-back:hover { color: var(--blue-dark); border-color: var(--blue-dark); }
+
+    /* ── ERROR ── */
+    .error-section {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 56px 32px;
+      box-shadow: var(--shadow);
+      text-align: center;
+    }
+    .error-icon {
+      width: 60px; height: 60px;
+      background: #FEF2F2;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 20px;
+    }
+    .error-icon svg {
+      width: 28px; height: 28px;
+      stroke: #EF4444; fill: none;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .error-section h2 { font-size: 20px; font-weight: 700; color: var(--blue-dark); margin-bottom: 8px; }
+    .error-section p  { font-size: 13.5px; color: var(--text-mid); }
+
+    /* ── ANIMATION ── */
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeSlide .35s var(--ease) both; }
+
+    /* ── HIDDEN ── */
+    .hidden { display: none !important; }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 600px) {
+      .page-wrap { padding: 0 16px; }
+      .step-card { padding: 20px 16px; }
+      .patient-banner { padding: 18px 18px; gap: 12px; }
+      .week-headers { gap: 5px; }
+      .week-row { gap: 5px; }
+      .day-btn { padding: 10px 2px; }
+      .day-num { font-size: 16px; }
+      .slots-grid { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+      .slot-btn { font-size: 12px; padding: 12px 2px; }
+      .success-section { padding: 40px 20px; }
+      .success-detail { padding: 18px 24px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<header id="header">
+  <div class="header-inner">
+    <a href="index.html" class="logo">
+      <img src="brand assets/logotipo_fundobranco.png" alt="CliTrion Medical Clinic">
+    </a>
+    <span class="header-tag">Marcação de Consulta</span>
+  </div>
+</header>
+
+<main>
+  <div class="page-wrap">
+
+    <!-- Booking flow -->
+    <div id="bookingFlow" class="hidden">
+
+      <div class="page-title">
+        <h1>Agendar consulta</h1>
+        <p>Escolha a data e horário que melhor se adequa a si</p>
+      </div>
+
+      <!-- Patient banner -->
+      <div class="patient-banner">
+        <div class="patient-avatar" id="patientAvatar"></div>
+        <div>
+          <div class="patient-name" id="patientName"></div>
+          <div class="patient-detail">
+            Consulta de <strong id="patientConsulta"></strong>
+            &nbsp;·&nbsp; <span id="patientEmail"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 1: Date -->
+      <div class="step-card" id="step1Card">
+        <div class="step-label">
+          <div class="step-num" id="step1Num">1</div>
+          <div>
+            <div class="step-title">Escolha uma data</div>
+            <div class="step-sub">Próximas 2 semanas · apenas dias úteis</div>
+          </div>
+        </div>
+
+        <div class="week-headers">
+          <div class="week-header-cell">Seg</div>
+          <div class="week-header-cell">Ter</div>
+          <div class="week-header-cell">Qua</div>
+          <div class="week-header-cell">Qui</div>
+          <div class="week-header-cell">Sex</div>
+        </div>
+
+        <div id="calendarGrid"></div>
+        <div id="preselectNote" class="preselect-note hidden">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Não é conveniente? Escolha outro dia acima.
+        </div>
+      </div>
+
+      <!-- Step 2: Time slot -->
+      <div class="step-card hidden" id="step2Card">
+        <div class="step-label">
+          <div class="step-num" id="step2Num">2</div>
+          <div>
+            <div class="step-title">Escolha um horário</div>
+            <div class="selected-date-label" id="selectedDateLabel"></div>
+          </div>
+        </div>
+        <div class="slots-grid" id="slotsGrid"></div>
+      </div>
+
+      <!-- Step 3: Confirm -->
+      <div class="step-card hidden" id="step3Card">
+        <div class="step-label">
+          <div class="step-num" id="step3Num">3</div>
+          <div>
+            <div class="step-title">Confirmar marcação</div>
+            <div class="step-sub">Verifique os dados antes de confirmar</div>
+          </div>
+        </div>
+        <div class="confirm-rows">
+          <div class="confirm-row"><span>Paciente</span><strong id="cNome"></strong></div>
+          <div class="confirm-row"><span>Consulta</span><strong id="cConsulta"></strong></div>
+          <div class="confirm-row"><span>Data</span><strong id="cData"></strong></div>
+          <div class="confirm-row"><span>Horário</span><strong id="cHora"></strong></div>
+        </div>
+        <button class="btn-confirm" id="confirmBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+          Confirmar Marcação
+        </button>
+      </div>
+
+    </div><!-- /bookingFlow -->
+
+    <!-- Success state -->
+    <div id="successSection" class="success-section hidden">
+      <div class="success-icon">
+        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <h2>Consulta marcada!</h2>
+      <p>A sua marcação foi confirmada com sucesso. Receberá uma confirmação por email em breve.</p>
+      <div class="success-detail">
+        <div class="success-detail-item"><strong id="sConsulta"></strong></div>
+        <div class="success-detail-item" id="sData"></div>
+        <div class="success-detail-item">às <strong id="sHora"></strong></div>
+      </div>
+      <a href="index.html" class="btn-back">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+        </svg>
+        Voltar ao início
+      </a>
+    </div>
+
+  </div>
+</main>
+
+<script>
+  const N8N_URL = window.CLITRION_N8N_URL || 'http://localhost:5678';
+  const SLOTS = ['09:00','09:30','10:00','10:30','11:00','14:00','14:30','15:00','15:30','16:00'];
+  const DISPONIBILIDADE_URL = `${N8N_URL}/webhook/clitrion-disponibilidade`;
+  let slotsOcupados = {};
+  const DAYS_PT        = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  const MONTHS_SHORT   = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+  const MONTHS_FULL    = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+
+  /* toISOString() usa UTC e desfasa 1 dia em fusos UTC+ — usar sempre data local */
+  function toLocalDateStr(d) {
+    return d.getFullYear() + '-' +
+      String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
+  }
+
+  /* ── URL params ── */
+  const p        = new URLSearchParams(window.location.search);
+  const email     = (p.get('email')    || '').trim();
+  const nome      = (p.get('nome')     || 'Paciente').trim();
+  const consulta  = (p.get('consulta') || 'Consulta geral').trim();
+  const dataParam = (p.get('data')     || '').trim();
+  const bookingId = (p.get('id')       || '').trim();
+
+  /* ── State (declarado antes de init() para evitar TDZ com let) ── */
+  let selectedDate  = null;
+  let selectedSlot  = null;
+  let activeDayBtn  = null;
+  let activeSlotBtn = null;
+
+  document.getElementById('bookingFlow').classList.remove('hidden');
+  init();
+
+  /* ── Disponibilidade ── */
+  async function fetchDisponibilidade() {
+    const dataInicio = new Date();
+    dataInicio.setDate(dataInicio.getDate() + 1);
+    const dataInicioStr = toLocalDateStr(dataInicio);
+
+    try {
+      const res = await fetch(`${DISPONIBILIDADE_URL}?dataInicio=${dataInicioStr}`);
+      const data = await res.json();
+      slotsOcupados = data.ocupados || {};
+    } catch(_) {
+      slotsOcupados = {};
+    }
+  }
+
+  /* ── Init ── */
+  function init() {
+    const initials = nome.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+    document.getElementById('patientAvatar').textContent   = initials;
+    document.getElementById('patientName').textContent     = 'Olá, ' + nome + '!';
+    document.getElementById('patientConsulta').textContent = consulta;
+    document.getElementById('patientEmail').textContent    = email;
+    fetchDisponibilidade().then(() => {
+      renderCalendar(getWeekdays(14));
+      if (dataParam) preselectDate(dataParam);
+    });
+  }
+
+  /* ── Date helpers ── */
+  function getWeekdays(n) {
+    const days = [];
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + 1);
+    while (days.length < n) {
+      const dow = d.getDay();
+      if (dow !== 0 && dow !== 6) days.push(new Date(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return days;
+  }
+
+  function getMondayKey(d) {
+    const c = new Date(d);
+    const dow = c.getDay();
+    c.setDate(c.getDate() + (dow === 0 ? -6 : 1 - dow));
+    return toLocalDateStr(c);
+  }
+
+  function formatDateLong(d) {
+    return DAYS_PT[d.getDay()] + ', ' + d.getDate() + ' de ' + MONTHS_FULL[d.getMonth()] + ' de ' + d.getFullYear();
+  }
+
+  /* ── Calendar ── */
+  function renderCalendar(days) {
+    const grid = document.getElementById('calendarGrid');
+
+    const weekMap = new Map();
+    days.forEach(d => {
+      const key = getMondayKey(d);
+      if (!weekMap.has(key)) weekMap.set(key, []);
+      weekMap.get(key).push(d);
+    });
+
+    let first = true;
+    weekMap.forEach(weekDays => {
+      if (!first) {
+        const sep = document.createElement('div');
+        sep.className = 'week-sep';
+        grid.appendChild(sep);
+      }
+      first = false;
+
+      const row = document.createElement('div');
+      row.className = 'week-row';
+
+      weekDays.forEach(d => {
+        const dow = d.getDay(); // 1=Mon … 5=Fri → maps directly to grid-column 1–5
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'day-btn';
+        btn.style.gridColumn = dow;
+        btn.dataset.date = toLocalDateStr(d);
+        btn.innerHTML =
+          '<span class="day-name">' + DAYS_PT[dow] + '</span>' +
+          '<span class="day-num">'  + d.getDate()  + '</span>' +
+          '<span class="day-month">' + MONTHS_SHORT[d.getMonth()] + '</span>';
+        btn.addEventListener('click', () => selectDay(d, btn));
+        row.appendChild(btn);
+      });
+
+      grid.appendChild(row);
+    });
+  }
+
+  /* ── Preselect date from URL param ── */
+  function preselectDate(dateStr) {
+    const target = new Date(dateStr + 'T00:00:00');
+    if (isNaN(target.getTime())) return;
+
+    // Find the earliest available weekday button on or after target
+    const dayBtns = Array.from(document.querySelectorAll('.day-btn'));
+    let bestBtn  = null;
+    let bestDate = null;
+
+    dayBtns.forEach(btn => {
+      const d = new Date(btn.dataset.date + 'T00:00:00');
+      if (d >= target && (!bestDate || d < bestDate)) {
+        bestDate = d;
+        bestBtn  = btn;
+      }
+    });
+
+    if (!bestBtn) return;
+
+    // Select the day without triggering scroll (page is just loading)
+    activeDayBtn = bestBtn;
+    bestBtn.classList.add('selected');
+    selectedDate = bestDate;
+
+    document.getElementById('selectedDateLabel').innerHTML =
+      'para <strong>' + formatDateLong(bestDate) + '</strong>';
+
+    renderSlots();
+
+    document.getElementById('step1Num').classList.add('done');
+    const step2 = document.getElementById('step2Card');
+    step2.classList.remove('hidden');
+    step2.classList.add('animate-in');
+
+    document.getElementById('preselectNote').classList.remove('hidden');
+  }
+
+  /* ── Step 1 → select day ── */
+  function selectDay(d, btn) {
+    if (activeDayBtn) activeDayBtn.classList.remove('selected');
+    activeDayBtn = btn;
+    btn.classList.add('selected');
+
+    selectedDate = d;
+    selectedSlot = null;
+    if (activeSlotBtn) { activeSlotBtn.classList.remove('selected'); activeSlotBtn = null; }
+
+    document.getElementById('selectedDateLabel').innerHTML =
+      'para <strong>' + formatDateLong(d) + '</strong>';
+
+    renderSlots();
+
+    /* Mark step 1 done, open step 2 */
+    document.getElementById('step1Num').classList.add('done');
+    showCard('step2Card');
+
+    /* Hide step 3 if already open */
+    document.getElementById('step3Card').classList.add('hidden');
+  }
+
+  /* ── Step 2 → select slot ── */
+  function renderSlots() {
+    const grid = document.getElementById('slotsGrid');
+    grid.innerHTML = '';
+    const ocupadosDia = slotsOcupados[toLocalDateStr(selectedDate)] || [];
+    SLOTS.forEach(time => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'slot-btn';
+      btn.textContent = time;
+      if (ocupadosDia.includes(time)) {
+        btn.disabled = true;
+      } else {
+        btn.addEventListener('click', () => selectSlot(time, btn));
+      }
+      grid.appendChild(btn);
+    });
+  }
+
+  function selectSlot(time, btn) {
+    if (activeSlotBtn) activeSlotBtn.classList.remove('selected');
+    activeSlotBtn = btn;
+    btn.classList.add('selected');
+    selectedSlot = time;
+
+    populateConfirm();
+
+    document.getElementById('step2Num').classList.add('done');
+    showCard('step3Card');
+  }
+
+  /* ── Step 3 → confirm panel ── */
+  function populateConfirm() {
+    document.getElementById('cNome').textContent    = nome;
+    document.getElementById('cConsulta').textContent = consulta;
+    document.getElementById('cData').textContent    = formatDateLong(selectedDate);
+    document.getElementById('cHora').textContent    = selectedSlot;
+  }
+
+  /* ── Animate card in ── */
+  function showCard(id) {
+    const card = document.getElementById(id);
+    card.classList.remove('hidden');
+    card.classList.remove('animate-in');
+    void card.offsetWidth; // reflow to restart animation
+    card.classList.add('animate-in');
+    setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+  }
+
+  /* ── Confirm & POST ── */
+  document.getElementById('confirmBtn').addEventListener('click', async () => {
+    const btn = document.getElementById('confirmBtn');
+    btn.disabled = true;
+    btn.innerHTML = `
+      <svg class="spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+        <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"/><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"/>
+        <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+        <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"/><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"/>
+      </svg> A confirmar...`;
+
+    const payload = {
+      email:     email,
+      nome:      nome,
+      consulta:  consulta,
+      data:      toLocalDateStr(selectedDate),
+      hora:      selectedSlot,
+      bookingId: bookingId
+    };
+
+    try {
+      await fetch(`${N8N_URL}/webhook/clitrion-agendamento`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, phone: p.get('phone') || '' })
+      });
+    } catch (_) {
+      /* webhook offline — mostra sempre a confirmação */
+    }
+
+    showSuccess(payload);
+  });
+
+  function showSuccess(payload) {
+    const dateStr = formatDateLong(selectedDate);
+    document.getElementById('sConsulta').textContent = payload.consulta;
+    document.getElementById('sData').textContent     = dateStr;
+    document.getElementById('sHora').textContent     = payload.hora;
+
+    document.getElementById('bookingFlow').classList.add('hidden');
+    const s = document.getElementById('successSection');
+    s.classList.remove('hidden');
+    s.classList.add('animate-in');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>

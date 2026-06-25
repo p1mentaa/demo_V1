@@ -1,0 +1,498 @@
+{
+  "name": "01 | WhatsApp AI Agent (Clara)",
+  "nodes": [
+    {
+      "id": "wh-trigger",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "whatsapp-evolution",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "filter-incoming",
+      "name": "Filter - Only Inbound Messages",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [460, 400],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "not-from-me",
+              "leftValue": "={{ $json.body.data.key.fromMe }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "notEquals" }
+            },
+            {
+              "id": "is-message-event",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "messages.upsert",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "respond-ack",
+      "name": "ACK Response (200)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 560],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"ignored\" }",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "extract-message",
+      "name": "Extract Message Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "jsCode": "const data = $input.first().json.body.data;\nconst key = data.key;\n\n// Extract phone: remove @s.whatsapp.net or @g.us (ignore groups)\nconst jid = key.remoteJid;\nif (jid.endsWith('@g.us')) {\n  throw new Error('GROUP_MESSAGE: ignorando mensagem de grupo');\n}\n\nconst phone = jid.replace('@s.whatsapp.net', '').replace('@c.us', '');\n\n// Extract message text from different message types\nconst msg = data.message;\nlet text = null;\nif (msg?.conversation) text = msg.conversation;\nelse if (msg?.extendedTextMessage?.text) text = msg.extendedTextMessage.text;\nelse if (msg?.imageMessage?.caption) text = msg.imageMessage.caption;\nelse if (msg?.documentMessage?.caption) text = msg.documentMessage.caption;\n\nif (!text || text.trim() === '') {\n  throw new Error('EMPTY_MESSAGE: sem texto para processar');\n}\n\nconst pushName = data.pushName || null;\nconst messageId = key.id;\nconst timestamp = data.messageTimestamp ? new Date(data.messageTimestamp * 1000).toISOString() : new Date().toISOString();\n\nreturn [{\n  json: {\n    phone,\n    jid,\n    text: text.trim(),\n    push_name: pushName,\n    message_id: messageId,\n    timestamp,\n    clinic_id: $env.CLINIC_ID || '00000000-0000-0000-0000-000000000001'\n  }\n}];"
+      }
+    },
+    {
+      "id": "patient-upsert-call",
+      "name": "Upsert Patient",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-patient-upsert",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "phone", "value": "={{ $json.phone }}" },
+            { "name": "name", "value": "={{ $json.push_name }}" },
+            { "name": "source", "value": "whatsapp" },
+            { "name": "clinic_id", "value": "={{ $json.clinic_id }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "set-patient-context",
+      "name": "Set Patient Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1100, 300],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "patient", "name": "patient", "value": "={{ $json.patient }}", "type": "object" },
+            { "id": "patient_id", "name": "patient_id", "value": "={{ $json.patient.id }}", "type": "string" },
+            { "id": "phone", "name": "phone", "value": "={{ $('Extract Message Data').first().json.phone }}", "type": "string" },
+            { "id": "user_message", "name": "user_message", "value": "={{ $('Extract Message Data').first().json.text }}", "type": "string" },
+            { "id": "clinic_id", "name": "clinic_id", "value": "={{ $('Extract Message Data').first().json.clinic_id }}", "type": "string" },
+            { "id": "message_id", "name": "message_id", "value": "={{ $('Extract Message Data').first().json.message_id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "pg-load-conversation",
+      "name": "Load or Create Conversation",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1300, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO conversations (patient_id, channel, external_phone, context)\nVALUES ('{{ $json.patient_id }}'::UUID, 'whatsapp', '{{ $json.phone }}', '[]'::JSONB)\nON CONFLICT DO NOTHING;\n\nSELECT id, patient_id, status, context, last_message_at\nFROM conversations\nWHERE external_phone = '{{ $json.phone }}'\n  AND channel = 'whatsapp'\nORDER BY last_message_at DESC\nLIMIT 1;",
+        "options": {}
+      }
+    },
+    {
+      "id": "set-conversation",
+      "name": "Set Conversation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1500, 300],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "conv_id", "name": "conversation_id", "value": "={{ $json.id }}", "type": "string" },
+            { "id": "conv_status", "name": "conversation_status", "value": "={{ $json.status }}", "type": "string" },
+            { "id": "conv_context", "name": "conversation_context", "value": "={{ $json.context || [] }}", "type": "array" },
+            { "id": "patient_id2", "name": "patient_id", "value": "={{ $('Set Patient Context').first().json.patient_id }}", "type": "string" },
+            { "id": "patient2", "name": "patient", "value": "={{ $('Set Patient Context').first().json.patient }}", "type": "object" },
+            { "id": "phone2", "name": "phone", "value": "={{ $('Set Patient Context').first().json.phone }}", "type": "string" },
+            { "id": "user_msg2", "name": "user_message", "value": "={{ $('Set Patient Context').first().json.user_message }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "check-human-escalation",
+      "name": "Is Waiting for Human?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1700, 300],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "status-check",
+              "leftValue": "={{ $json.conversation_status }}",
+              "rightValue": "waiting_human",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "save-msg-human-queue",
+      "name": "Save Message (Human Queue)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1900, 200],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO messages (conversation_id, patient_id, direction, content, external_id)\nVALUES (\n  '{{ $json.conversation_id }}'::UUID,\n  '{{ $json.patient_id }}'::UUID,\n  'inbound',\n  '{{ $json.user_message.replace(/'/g, \"''\") }}',\n  '{{ $('Extract Message Data').first().json.message_id }}'\n);",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-human-ack",
+      "name": "Respond 200 (Human Queue)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2100, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"queued_for_human\" }",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "pg-load-active-appts",
+      "name": "Load Active Appointments",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1900, 400],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, specialty, status,\n  TO_CHAR(start_at AT TIME ZONE 'Europe/Lisbon', 'DD/MM/YYYY HH24:MI') as label\nFROM appointments\nWHERE patient_id = '{{ $json.patient_id }}'::UUID\n  AND status NOT IN ('cancelled', 'completed', 'no_show')\n  AND start_at >= NOW()\nORDER BY start_at ASC LIMIT 3;",
+        "options": {}
+      }
+    },
+    {
+      "id": "prepare-ai-input",
+      "name": "Prepare AI Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2100, 400],
+      "parameters": {
+        "jsCode": "const convData = $('Set Conversation').first().json;\nconst appointments = $input.all().map(i => i.json).filter(a => a.id);\n\nconst apptText = appointments.length > 0\n  ? appointments.map(a => `- ${a.label} | ${a.specialty} | ID: ${a.id} | Status: ${a.status}`).join('\\n')\n  : 'Nenhuma consulta futura marcada.';\n\nconst patient = convData.patient;\nconst patientName = patient?.name || 'Paciente';\n\n// Build context messages from stored conversation\nconst historyMessages = Array.isArray(convData.conversation_context)\n  ? convData.conversation_context.slice(-8) // Last 8 turns\n  : [];\n\nreturn [{\n  json: {\n    conversation_id: convData.conversation_id,\n    patient_id: convData.patient_id,\n    patient_name: patientName,\n    patient_phone: convData.phone,\n    user_message: convData.user_message,\n    active_appointments: apptText,\n    history_messages: historyMessages,\n    appointment_ids: appointments.map(a => a.id)\n  }\n}];"
+      }
+    },
+    {
+      "id": "ai-agent-clara",
+      "name": "Clara - AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [2300, 400],
+      "parameters": {
+        "agent": "conversationalAgent",
+        "promptType": "define",
+        "text": "={{ $json.user_message }}",
+        "options": {
+          "systemMessage": "Você é Clara, a assistente virtual da *CliTrion Medical Clinic*.\n\nA sua missão é ajudar os pacientes de forma rápida, simpática e eficiente.\n\nCAPACIDADES:\n- Verificar horários disponíveis para consulta\n- Marcar, remarcar e cancelar consultas\n- Consultar as consultas agendadas do paciente\n- Responder perguntas sobre a clínica\n- Escalar para humano quando necessário\n\nREGRAS OBRIGATÓRIAS:\n1. Responda SEMPRE em português europeu (PT-PT), nunca em PT-BR\n2. Seja concisa e direta - evite textos longos\n3. Use emojis com moderação para tornar o texto mais amigável\n4. NUNCA confirme uma marcação sem usar a ferramenta marcar_consulta\n5. NUNCA invente horários - use SEMPRE a ferramenta verificar_disponibilidade\n6. Se o paciente pedir para falar com um humano, use escalate_to_human\n7. Após 3 tentativas sem resolver, use escalate_to_human\n8. Para emergências, diga sempre: \"Em caso de urgência ligue para o 112\"\n\nINFORMAÇÃO DA CLÍNICA:\n📍 CliTrion Medical Clinic\n📞 +351 912 345 678\n📧 clinica@clitrion.pt\n🕐 Segunda a Sexta, 9h-13h e 14h-17h30\n🏥 Especialidades: Medicina Geral e Familiar, Medicina Preventiva, Pediatria, Cardiologia\n\nPACIENTE ATUAL:\n👤 Nome: {{ $json.patient_name }}\n🆔 ID: {{ $json.patient_id }}\n\nCONSULTAS FUTURAS DO PACIENTE:\n{{ $json.active_appointments }}\n\n📅 Hoje é {{ $now.setZone('Europe/Lisbon').toFormat('cccc, dd/MM/yyyy') }}, são {{ $now.setZone('Europe/Lisbon').toFormat('HH:mm') }}.\n\nQuando verificar disponibilidade, apresente os horários de forma organizada e pergunte qual prefere.\nQuando marcar, confirme sempre com a data e hora completa.\nSe não houver slots na data pedida, ofereça a semana seguinte.",
+          "maxIterations": 8,
+          "returnIntermediateSteps": false
+        }
+      }
+    },
+    {
+      "id": "llm-claude",
+      "name": "Claude Sonnet",
+      "type": "@n8n/n8n-nodes-langchain.lmChatAnthropic",
+      "typeVersion": 1,
+      "position": [2100, 580],
+      "credentials": {
+        "anthropicApi": {
+          "id": "clitrion-anthropic",
+          "name": "CliTrion Anthropic"
+        }
+      },
+      "parameters": {
+        "model": "claude-sonnet-4-6",
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1024
+        }
+      }
+    },
+    {
+      "id": "tool-check-avail",
+      "name": "verificar_disponibilidade",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [2300, 580],
+      "parameters": {
+        "name": "verificar_disponibilidade",
+        "description": "Verifica horários disponíveis para consulta. Use quando o paciente pede para marcar uma consulta ou quer saber horários disponíveis. Parâmetros: date (YYYY-MM-DD, obrigatório), specialty (nome da especialidade, opcional), days (número de dias a verificar, default 1).",
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-availability-check",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ date: /*n8n-auto-generated-fromAI-override*/ $fromAI('date', 'Data no formato YYYY-MM-DD. Se o paciente disser amanhã, calcule a data. Hoje é ' + $now.setZone('Europe/Lisbon').toFormat('yyyy-MM-dd'), 'string'), specialty: /*n8n-auto-generated-fromAI-override*/ $fromAI('specialty', 'Especialidade médica pedida pelo paciente. Se não especificou, use Medicina Geral e Familiar', 'string'), days: /*n8n-auto-generated-fromAI-override*/ $fromAI('days', 'Número de dias a verificar. Default 1, máximo 7', 'number', 1), doctor_id: $env.DOCTOR_ID }) }}",
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "tool-book",
+      "name": "marcar_consulta",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [2500, 580],
+      "parameters": {
+        "name": "marcar_consulta",
+        "description": "Marca uma consulta para o paciente. Use APENAS após o paciente confirmar o horário escolhido. Parâmetros: start_at (ISO 8601 datetime, obrigatório), specialty (nome da especialidade, obrigatório).",
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-book-appointment",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ patient_id: $('Prepare AI Input').first().json.patient_id, start_at: /*n8n-auto-generated-fromAI-override*/ $fromAI('start_at', 'Datetime ISO 8601 do início da consulta ex: 2025-01-15T09:00:00+00:00', 'string'), specialty: /*n8n-auto-generated-fromAI-override*/ $fromAI('specialty', 'Nome da especialidade médica', 'string'), doctor_id: $env.DOCTOR_ID, clinic_id: $env.CLINIC_ID }) }}",
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "tool-cancel",
+      "name": "cancelar_consulta",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [2700, 580],
+      "parameters": {
+        "name": "cancelar_consulta",
+        "description": "Cancela uma consulta existente do paciente. Use quando o paciente pede para cancelar. Parâmetros: appointment_id (UUID da consulta, obrigatório). Os IDs das consultas do paciente estão listados no contexto.",
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-cancel-appointment",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ appointment_id: /*n8n-auto-generated-fromAI-override*/ $fromAI('appointment_id', 'UUID da consulta a cancelar. Está listado nas consultas futuras do paciente', 'string'), reason: 'Cancelado pelo paciente via WhatsApp' }) }}",
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "tool-reschedule",
+      "name": "remarcar_consulta",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [2900, 580],
+      "parameters": {
+        "name": "remarcar_consulta",
+        "description": "Remarca uma consulta existente para um novo horário. Use quando o paciente quer mudar a data/hora. Parâmetros: appointment_id (UUID da consulta atual), new_start_at (novo datetime ISO 8601).",
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-reschedule-appointment",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ appointment_id: /*n8n-auto-generated-fromAI-override*/ $fromAI('appointment_id', 'UUID da consulta a remarcar', 'string'), new_start_at: /*n8n-auto-generated-fromAI-override*/ $fromAI('new_start_at', 'Novo datetime ISO 8601', 'string') }) }}",
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "tool-escalate",
+      "name": "escalate_to_human",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1,
+      "position": [3100, 580],
+      "parameters": {
+        "name": "escalate_to_human",
+        "description": "Escala a conversa para um humano da equipa. Use quando: o paciente pede explicitamente, a situação é muito complexa, ou após múltiplas tentativas falhadas. Parâmetros: reason (motivo da escalada, obrigatório).",
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-escalate-human",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ JSON.stringify({ conversation_id: $('Prepare AI Input').first().json.conversation_id, patient_id: $('Prepare AI Input').first().json.patient_id, reason: /*n8n-auto-generated-fromAI-override*/ $fromAI('reason', 'Motivo pelo qual está a escalar para humano', 'string') }) }}",
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "send-whatsapp",
+      "name": "Send WhatsApp Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [2500, 400],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.EVOLUTION_URL || 'http://evolution:8080') }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $('Prepare AI Input').first().json.patient_phone }}" },
+            { "name": "text", "value": "={{ $json.output }}" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "pg-save-messages",
+      "name": "Save Messages to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [2700, 400],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Save inbound message\nINSERT INTO messages (conversation_id, patient_id, direction, content, external_id)\nVALUES (\n  '{{ $('Prepare AI Input').first().json.conversation_id }}'::UUID,\n  '{{ $('Prepare AI Input').first().json.patient_id }}'::UUID,\n  'inbound',\n  '{{ $('Prepare AI Input').first().json.user_message.replace(/'/g, \"''\") }}',\n  '{{ $('Extract Message Data').first().json.message_id }}'\n);\n\n-- Save outbound message\nINSERT INTO messages (conversation_id, patient_id, direction, content)\nVALUES (\n  '{{ $('Prepare AI Input').first().json.conversation_id }}'::UUID,\n  '{{ $('Prepare AI Input').first().json.patient_id }}'::UUID,\n  'outbound',\n  '{{ $('Clara - AI Agent').first().json.output.replace(/'/g, \"''\") }}'\n);",
+        "options": {}
+      }
+    },
+    {
+      "id": "pg-update-conversation",
+      "name": "Update Conversation Context",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [2900, 400],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE conversations\nSET\n  last_message_at = NOW(),\n  context = (\n    -- Keep last 10 turns (20 messages) to avoid context bloat\n    SELECT jsonb_agg(msg ORDER BY idx)\n    FROM (\n      SELECT msg, idx FROM (\n        SELECT jsonb_array_elements(context) as msg, generate_series(1, jsonb_array_length(context)) as idx\n        FROM conversations WHERE id = '{{ $('Prepare AI Input').first().json.conversation_id }}'::UUID\n      ) existing\n      UNION ALL\n      SELECT msg, 9999 + row_number() OVER () FROM (\n        VALUES\n          (jsonb_build_object('role', 'user', 'content', '{{ $('Prepare AI Input').first().json.user_message.replace(/'/g, \"''\") }}')),\n          (jsonb_build_object('role', 'assistant', 'content', '{{ $('Clara - AI Agent').first().json.output.replace(/'/g, \"''\") }}'))\n      ) new_msgs(msg)\n    ) all_msgs\n    ORDER BY idx\n    LIMIT 20\n  )\nWHERE id = '{{ $('Prepare AI Input').first().json.conversation_id }}'::UUID;",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-final",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [3100, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"processed\" }",
+        "options": { "responseCode": 200 }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [[{ "node": "Filter - Only Inbound Messages", "type": "main", "index": 0 }]]
+    },
+    "Filter - Only Inbound Messages": {
+      "main": [
+        [{ "node": "Extract Message Data", "type": "main", "index": 0 }],
+        [{ "node": "ACK Response (200)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Extract Message Data": {
+      "main": [[{ "node": "Upsert Patient", "type": "main", "index": 0 }]]
+    },
+    "Upsert Patient": {
+      "main": [[{ "node": "Set Patient Context", "type": "main", "index": 0 }]]
+    },
+    "Set Patient Context": {
+      "main": [[{ "node": "Load or Create Conversation", "type": "main", "index": 0 }]]
+    },
+    "Load or Create Conversation": {
+      "main": [[{ "node": "Set Conversation", "type": "main", "index": 0 }]]
+    },
+    "Set Conversation": {
+      "main": [[{ "node": "Is Waiting for Human?", "type": "main", "index": 0 }]]
+    },
+    "Is Waiting for Human?": {
+      "main": [
+        [{ "node": "Save Message (Human Queue)", "type": "main", "index": 0 }],
+        [{ "node": "Load Active Appointments", "type": "main", "index": 0 }]
+      ]
+    },
+    "Save Message (Human Queue)": {
+      "main": [[{ "node": "Respond 200 (Human Queue)", "type": "main", "index": 0 }]]
+    },
+    "Load Active Appointments": {
+      "main": [[{ "node": "Prepare AI Input", "type": "main", "index": 0 }]]
+    },
+    "Prepare AI Input": {
+      "main": [[{ "node": "Clara - AI Agent", "type": "main", "index": 0 }]]
+    },
+    "Clara - AI Agent": {
+      "main": [[{ "node": "Send WhatsApp Response", "type": "main", "index": 0 }]]
+    },
+    "Send WhatsApp Response": {
+      "main": [[{ "node": "Save Messages to DB", "type": "main", "index": 0 }]]
+    },
+    "Save Messages to DB": {
+      "main": [[{ "node": "Update Conversation Context", "type": "main", "index": 0 }]]
+    },
+    "Update Conversation Context": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    },
+    "Claude Sonnet": {
+      "ai_languageModel": [[{ "node": "Clara - AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "verificar_disponibilidade": {
+      "ai_tool": [[{ "node": "Clara - AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "marcar_consulta": {
+      "ai_tool": [[{ "node": "Clara - AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "cancelar_consulta": {
+      "ai_tool": [[{ "node": "Clara - AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "remarcar_consulta": {
+      "ai_tool": [[{ "node": "Clara - AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "escalate_to_human": {
+      "ai_tool": [[{ "node": "Clara - AI Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "tags": ["main", "whatsapp", "ai-agent"]
+}

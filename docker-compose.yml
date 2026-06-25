@@ -1,0 +1,122 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clitrion_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clitrion}
+      POSTGRES_USER: ${POSTGRES_USER:-clitrion}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01_init.sql
+      - ./database/functions.sql:/docker-entrypoint-initdb.d/02_functions.sql
+      - ./database/seed.sql:/docker-entrypoint-initdb.d/03_seed.sql
+    networks:
+      - clitrion_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-clitrion} -d ${POSTGRES_DB:-clitrion}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: clitrion_n8n
+    restart: unless-stopped
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=${POSTGRES_DB:-clitrion}
+      - DB_POSTGRESDB_USER=${POSTGRES_USER:-clitrion}
+      - DB_POSTGRESDB_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_POSTGRESDB_SCHEMA=n8n
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:?N8N_ENCRYPTION_KEY is required}
+      - N8N_HOST=${N8N_HOST:-localhost}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - WEBHOOK_URL=${WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=Europe/Lisbon
+      - N8N_LOG_LEVEL=info
+      - EXECUTIONS_DATA_SAVE_ON_ERROR=all
+      - EXECUTIONS_DATA_SAVE_ON_SUCCESS=last
+      - EXECUTIONS_DATA_MAX_AGE=336
+      - N8N_METRICS=true
+      - N8N_AI_ENABLED=true
+      - N8N_RUNNERS_ENABLED=true
+      # Internal URL for sub-workflow webhooks
+      - N8N_INTERNAL_URL=http://n8n:5678
+      # App config passed as env vars to use in workflows
+      - CLINIC_ID=${CLINIC_ID:-00000000-0000-0000-0000-000000000001}
+      - DOCTOR_ID=${DOCTOR_ID:-00000000-0000-0000-0000-000000000002}
+      - EVOLUTION_URL=${EVOLUTION_URL:-http://evolution:8080}
+      - EVOLUTION_API_KEY=${EVOLUTION_API_KEY:?EVOLUTION_API_KEY is required}
+      - EVOLUTION_INSTANCE=${EVOLUTION_INSTANCE:-clitrion}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY is required}
+      - CLINIC_WHATSAPP=${CLINIC_WHATSAPP}
+      - CLINIC_EMAIL=${CLINIC_EMAIL:-clinica@clitrion.pt}
+      - CLINIC_PHONE=${CLINIC_PHONE:-+351912345678}
+      - REVIEW_LINK=${REVIEW_LINK:-https://g.page/r/clitrion/review}
+      - HUMAN_ESCALATION_PHONE=${HUMAN_ESCALATION_PHONE}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    ports:
+      - "5678:5678"
+    networks:
+      - clitrion_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  evolution:
+    image: atendai/evolution-api:v2.2.3
+    container_name: clitrion_evolution
+    restart: unless-stopped
+    environment:
+      - SERVER_URL=${EVOLUTION_SERVER_URL:-http://localhost:8080}
+      - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY}
+      - DATABASE_ENABLED=true
+      - DATABASE_PROVIDER=postgresql
+      - DATABASE_CONNECTION_URI=postgresql://${POSTGRES_USER:-clitrion}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-clitrion}?schema=evolution
+      - CACHE_REDIS_ENABLED=false
+      - DEL_INSTANCE=false
+      - QRCODE_LIMIT=30
+      - WEBHOOK_GLOBAL_ENABLED=false
+      - LOG_LEVEL=ERROR
+    volumes:
+      - evolution_data:/evolution/instances
+    ports:
+      - "8080:8080"
+    networks:
+      - clitrion_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    container_name: clitrion_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./website:/usr/share/nginx/html:ro
+    networks:
+      - clitrion_net
+    depends_on:
+      - n8n
+      - evolution
+
+networks:
+  clitrion_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  n8n_data:
+  evolution_data:

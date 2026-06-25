@@ -1,0 +1,242 @@
+{
+  "name": "02 | Website Form Handler",
+  "nodes": [
+    {
+      "id": "trigger-form",
+      "name": "Form Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "clitrion-marcacao",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "clitrion-marcacao",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      }
+    },
+    {
+      "id": "validate-form",
+      "name": "Validate & Normalize Form",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\nconst errors = [];\nif (!body.phone || body.phone.toString().trim().length < 7) errors.push('Telefone inválido');\nif (!body.firstName && !body.name) errors.push('Nome é obrigatório');\nif (!body.consultType && !body.specialty) errors.push('Especialidade é obrigatória');\nif (!body.preferredDate) errors.push('Data preferida é obrigatória');\n\nif (errors.length > 0) {\n  throw new Error('VALIDATION: ' + errors.join('; '));\n}\n\nconst name = (body.name || `${body.firstName || ''} ${body.lastName || ''}`).trim();\nconst phone = body.phone.toString().replace(/[^0-9+]/g, '');\nconst email = (body.email || '').trim().toLowerCase() || null;\nconst specialty = body.consultType || body.specialty;\nconst preferredDate = body.preferredDate;\n\n// Validate date\nconst reqDate = new Date(preferredDate);\nconst today = new Date();\ntoday.setHours(0,0,0,0);\nif (reqDate < today) throw new Error('VALIDATION: Não é possível marcar em data passada');\n\nreturn [{\n  json: {\n    name, phone, email, specialty, preferred_date: preferredDate,\n    notes: body.notes || null,\n    source: 'website',\n    clinic_id: $env.CLINIC_ID || '00000000-0000-0000-0000-000000000001',\n    doctor_id: $env.DOCTOR_ID || '00000000-0000-0000-0000-000000000002'\n  }\n}];"
+      }
+    },
+    {
+      "id": "upsert-patient-form",
+      "name": "Upsert Patient",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [680, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-patient-upsert",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "phone", "value": "={{ $json.phone }}" },
+            { "name": "name", "value": "={{ $json.name }}" },
+            { "name": "email", "value": "={{ $json.email }}" },
+            { "name": "source", "value": "website" },
+            { "name": "clinic_id", "value": "={{ $json.clinic_id }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "set-form-context",
+      "name": "Set Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [900, 300],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "pid", "name": "patient_id", "value": "={{ $json.patient.id }}", "type": "string" },
+            { "id": "pname", "name": "patient_name", "value": "={{ $json.patient.name }}", "type": "string" },
+            { "id": "pphone", "name": "phone", "value": "={{ $('Validate & Normalize Form').first().json.phone }}", "type": "string" },
+            { "id": "pemail", "name": "email", "value": "={{ $('Validate & Normalize Form').first().json.email }}", "type": "string" },
+            { "id": "spec", "name": "specialty", "value": "={{ $('Validate & Normalize Form').first().json.specialty }}", "type": "string" },
+            { "id": "pdate", "name": "preferred_date", "value": "={{ $('Validate & Normalize Form').first().json.preferred_date }}", "type": "string" },
+            { "id": "did", "name": "doctor_id", "value": "={{ $('Validate & Normalize Form').first().json.doctor_id }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "check-availability-form",
+      "name": "Check Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1100, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.N8N_INTERNAL_URL || 'http://n8n:5678' }}/webhook/sub-availability-check",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "date", "value": "={{ $json.preferred_date }}" },
+            { "name": "specialty", "value": "={{ $json.specialty }}" },
+            { "name": "doctor_id", "value": "={{ $json.doctor_id }}" },
+            { "name": "days", "value": "3" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      }
+    },
+    {
+      "id": "slots-available-check",
+      "name": "Slots Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1300, 300],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "has-slots",
+              "leftValue": "={{ $json.available }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "send-whatsapp-slots",
+      "name": "Send WhatsApp with Slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1500, 200],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $('Set Context').first().json.phone }}" },
+            { "name": "text", "value": "=Olá {{ $('Set Context').first().json.patient_name }}! 👋\n\nRecebi o seu pedido de consulta de *{{ $('Set Context').first().json.specialty }}*.\n\n{{ $('Check Availability').first().json.message_text }}\n\nPara marcar, responda com o número do horário ou com a data e hora desejada.\n\n_CliTrion Medical Clinic_ 🏥" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "send-whatsapp-no-slots",
+      "name": "Send WhatsApp (No Slots)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1500, 420],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $('Set Context').first().json.phone }}" },
+            { "name": "text", "value": "=Olá {{ $('Set Context').first().json.patient_name }}! 👋\n\nRecebi o seu pedido de consulta de *{{ $('Set Context').first().json.specialty }}* para *{{ $('Set Context').first().json.preferred_date }}*.\n\nInfelizmente não temos horários disponíveis nessa data.\n\nGostaria de verificar outra data? Responda a este WhatsApp e eu ajudo-o a encontrar uma alternativa.\n\n_CliTrion Medical Clinic_ 🏥" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "pg-log-form-submission",
+      "name": "Log Form Submission",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1700, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_events (entity_type, entity_id, event_type, payload, created_by)\nVALUES (\n  'patient',\n  '{{ $('Set Context').first().json.patient_id }}'::UUID,\n  'form.submission',\n  jsonb_build_object(\n    'specialty', '{{ $('Set Context').first().json.specialty }}',\n    'preferred_date', '{{ $('Set Context').first().json.preferred_date }}',\n    'slots_available', {{ $('Slots Available?').first()?.json?.available || false }},\n    'source', 'website'\n  ),\n  'system'\n);",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-form-ok",
+      "name": "Respond 200 to Website",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1900, 300],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"message\": \"Pedido recebido! Receberá contacto via WhatsApp em breve.\" }",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "respond-form-err",
+      "name": "Respond 400 Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 500],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: false, error: $json.message }) }}",
+        "options": { "responseCode": 400 }
+      }
+    }
+  ],
+  "connections": {
+    "Form Webhook": {
+      "main": [[{ "node": "Validate & Normalize Form", "type": "main", "index": 0 }]]
+    },
+    "Validate & Normalize Form": {
+      "main": [[{ "node": "Upsert Patient", "type": "main", "index": 0 }]]
+    },
+    "Upsert Patient": {
+      "main": [[{ "node": "Set Context", "type": "main", "index": 0 }]]
+    },
+    "Set Context": {
+      "main": [[{ "node": "Check Availability", "type": "main", "index": 0 }]]
+    },
+    "Check Availability": {
+      "main": [[{ "node": "Slots Available?", "type": "main", "index": 0 }]]
+    },
+    "Slots Available?": {
+      "main": [
+        [{ "node": "Send WhatsApp with Slots", "type": "main", "index": 0 }],
+        [{ "node": "Send WhatsApp (No Slots)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send WhatsApp with Slots": {
+      "main": [[{ "node": "Log Form Submission", "type": "main", "index": 0 }]]
+    },
+    "Send WhatsApp (No Slots)": {
+      "main": [[{ "node": "Log Form Submission", "type": "main", "index": 0 }]]
+    },
+    "Log Form Submission": {
+      "main": [[{ "node": "Respond 200 to Website", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["main", "website", "form"]
+}

@@ -1,0 +1,191 @@
+{
+  "name": "04 | Reviews & Reactivation",
+  "nodes": [
+    {
+      "id": "trigger-daily",
+      "name": "Daily at 20:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 400],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pg-get-completed",
+      "name": "Get Completed (2 days ago)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 260],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Mark appointments as completed if their time has passed\nUPDATE appointments\nSET status = 'completed'\nWHERE status IN ('confirmed', 'reminder_24h_sent', 'reminder_1h_sent')\n  AND end_at < NOW() - INTERVAL '30 minutes';\n\n-- Get completed appointments from ~2 days ago that haven't received a review request\nSELECT\n  a.id as appointment_id,\n  a.specialty,\n  a.start_at,\n  p.name as patient_name,\n  p.phone,\n  p.email,\n  d.name as doctor_name\nFROM appointments a\nJOIN patients p ON p.id = a.patient_id\nJOIN doctors d ON d.id = a.doctor_id\nWHERE a.status = 'completed'\n  AND a.review_sent_at IS NULL\n  AND a.start_at BETWEEN NOW() - INTERVAL '3 days' AND NOW() - INTERVAL '1 day'\nLIMIT 30;",
+        "options": {}
+      }
+    },
+    {
+      "id": "pg-get-inactive",
+      "name": "Get Inactive Patients (90 days)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 560],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT DISTINCT ON (p.id)\n  p.id as patient_id,\n  p.name as patient_name,\n  p.phone,\n  p.last_appointment_at,\n  TO_CHAR(p.last_appointment_at, 'MM/YYYY') as last_month\nFROM patients p\nWHERE p.last_appointment_at IS NOT NULL\n  AND p.last_appointment_at < NOW() - INTERVAL '90 days'\n  AND p.last_appointment_at > NOW() - INTERVAL '365 days'\n  AND NOT EXISTS (\n    -- Don't reactivate if they have a future appointment\n    SELECT 1 FROM appointments a\n    WHERE a.patient_id = p.id\n      AND a.status NOT IN ('cancelled')\n      AND a.start_at > NOW()\n  )\n  AND NOT EXISTS (\n    -- Don't send reactivation if we sent one in the last 60 days\n    SELECT 1 FROM audit_events ae\n    WHERE ae.entity_id = p.id\n      AND ae.event_type = 'patient.reactivation_sent'\n      AND ae.created_at > NOW() - INTERVAL '60 days'\n  )\nLIMIT 20;",
+        "options": {}
+      }
+    },
+    {
+      "id": "split-reviews",
+      "name": "Split Reviews",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 260],
+      "parameters": { "batchSize": 1, "options": {} }
+    },
+    {
+      "id": "split-inactive",
+      "name": "Split Inactive",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 560],
+      "parameters": { "batchSize": 1, "options": {} }
+    },
+    {
+      "id": "send-review-whatsapp",
+      "name": "Send Review WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 260],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $json.phone }}" },
+            { "name": "text", "value": "=Olá {{ $json.patient_name }}! 😊\n\nEsperamos que a sua consulta de *{{ $json.specialty }}* tenha corrido bem.\n\nA sua opinião é muito importante para nós. Deixaria uma avaliação rápida?\n\n⭐ {{ $env.REVIEW_LINK || 'https://g.page/r/clitrion/review' }}\n\nObrigado pela sua confiança!\n_CliTrion Medical Clinic_ 💙" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "send-reactivation-whatsapp",
+      "name": "Send Reactivation WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 560],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $json.phone }}" },
+            { "name": "text", "value": "=Olá {{ $json.patient_name }}! 👋\n\nReparámos que não o vemos desde *{{ $json.last_month }}* e sentimos a sua falta! 💙\n\nA saúde preventiva é fundamental. Que tal agendar uma consulta de rotina?\n\nEstamos disponíveis de segunda a sexta, das 9h às 17h30.\n\nResponda a esta mensagem para marcar — é rápido e fácil!\n\n_CliTrion Medical Clinic_ 🏥" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "mark-review-sent",
+      "name": "Mark Review Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1100, 260],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments\nSET review_sent_at = NOW()\nWHERE id = '{{ $('Split Reviews').first().json.appointment_id }}'::UUID;\n\nINSERT INTO audit_events (entity_type, entity_id, event_type, created_by)\nVALUES ('appointment', '{{ $('Split Reviews').first().json.appointment_id }}'::UUID, 'appointment.review_sent', 'system');",
+        "options": {}
+      }
+    },
+    {
+      "id": "mark-reactivation-sent",
+      "name": "Mark Reactivation Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1100, 560],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_events (entity_type, entity_id, event_type, created_by)\nVALUES ('patient', '{{ $('Split Inactive').first().json.patient_id }}'::UUID, 'patient.reactivation_sent', 'system');",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Daily at 20:00": {
+      "main": [
+        [
+          { "node": "Get Completed (2 days ago)", "type": "main", "index": 0 },
+          { "node": "Get Inactive Patients (90 days)", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Get Completed (2 days ago)": {
+      "main": [[{ "node": "Split Reviews", "type": "main", "index": 0 }]]
+    },
+    "Get Inactive Patients (90 days)": {
+      "main": [[{ "node": "Split Inactive", "type": "main", "index": 0 }]]
+    },
+    "Split Reviews": {
+      "main": [[{ "node": "Send Review WhatsApp", "type": "main", "index": 0 }]]
+    },
+    "Split Inactive": {
+      "main": [[{ "node": "Send Reactivation WhatsApp", "type": "main", "index": 0 }]]
+    },
+    "Send Review WhatsApp": {
+      "main": [[{ "node": "Mark Review Sent", "type": "main", "index": 0 }]]
+    },
+    "Send Reactivation WhatsApp": {
+      "main": [[{ "node": "Mark Reactivation Sent", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["automation", "reviews", "reactivation"]
+}

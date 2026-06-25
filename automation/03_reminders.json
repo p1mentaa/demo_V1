@@ -1,0 +1,197 @@
+{
+  "name": "03 | Reminders Engine",
+  "nodes": [
+    {
+      "id": "trigger-reminders",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1,
+      "position": [240, 400],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/15 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "pg-24h-reminders",
+      "name": "Get 24h Reminders",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 280],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  a.id as appointment_id,\n  a.specialty,\n  a.start_at,\n  TO_CHAR(a.start_at AT TIME ZONE 'Europe/Lisbon', 'DD/MM/YYYY') as date_label,\n  TO_CHAR(a.start_at AT TIME ZONE 'Europe/Lisbon', 'HH24:MI') as time_label,\n  p.name as patient_name,\n  p.phone,\n  p.email\nFROM appointments a\nJOIN patients p ON p.id = a.patient_id\nWHERE a.status IN ('confirmed', 'pending_confirmation')\n  AND a.reminder_24h_sent_at IS NULL\n  AND a.start_at BETWEEN NOW() + INTERVAL '23 hours' AND NOW() + INTERVAL '25 hours'\nLIMIT 50;",
+        "options": {}
+      }
+    },
+    {
+      "id": "pg-1h-reminders",
+      "name": "Get 1h Reminders",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 520],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  a.id as appointment_id,\n  a.specialty,\n  a.start_at,\n  TO_CHAR(a.start_at AT TIME ZONE 'Europe/Lisbon', 'DD/MM/YYYY') as date_label,\n  TO_CHAR(a.start_at AT TIME ZONE 'Europe/Lisbon', 'HH24:MI') as time_label,\n  p.name as patient_name,\n  p.phone,\n  p.email\nFROM appointments a\nJOIN patients p ON p.id = a.patient_id\nWHERE a.status IN ('confirmed', 'reminder_24h_sent')\n  AND a.reminder_1h_sent_at IS NULL\n  AND a.start_at BETWEEN NOW() + INTERVAL '50 minutes' AND NOW() + INTERVAL '70 minutes'\nLIMIT 50;",
+        "options": {}
+      }
+    },
+    {
+      "id": "split-24h",
+      "name": "Split 24h Appointments",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 280],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "split-1h",
+      "name": "Split 1h Appointments",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [680, 520],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "send-whatsapp-24h",
+      "name": "Send 24h WhatsApp Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 280],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $json.phone }}" },
+            { "name": "text", "value": "=⏰ *Lembrete de Consulta — CliTrion*\n\nOlá {{ $json.patient_name }}!\n\nLembramos que tem uma consulta *amanhã*:\n\n📅 Data: *{{ $json.date_label }}* às *{{ $json.time_label }}*\n🏥 Especialidade: *{{ $json.specialty }}*\n📍 CliTrion Medical Clinic\n\nCaso precise de cancelar ou remarcar, responda a esta mensagem com antecedência.\n\n_CliTrion Medical Clinic_ 💙" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "send-whatsapp-1h",
+      "name": "Send 1h WhatsApp Reminder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [900, 520],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EVOLUTION_URL || 'http://evolution:8080' }}/message/sendText/{{ $env.EVOLUTION_INSTANCE || 'clitrion' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.EVOLUTION_API_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "number", "value": "={{ $json.phone }}" },
+            { "name": "text", "value": "=⏰ *Lembrete — Consulta em 1 hora!*\n\nOlá {{ $json.patient_name }},\n\nA sua consulta é *hoje às {{ $json.time_label }}*.\n\n🏥 {{ $json.specialty }}\n📍 CliTrion Medical Clinic\n\nAté já! 😊" }
+          ]
+        },
+        "options": { "timeout": 15000 }
+      }
+    },
+    {
+      "id": "mark-24h-sent",
+      "name": "Mark 24h Reminder Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1100, 280],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments\nSET status = 'reminder_24h_sent', reminder_24h_sent_at = NOW()\nWHERE id = '{{ $('Split 24h Appointments').first().json.appointment_id }}'::UUID;",
+        "options": {}
+      }
+    },
+    {
+      "id": "mark-1h-sent",
+      "name": "Mark 1h Reminder Sent",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1100, 520],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments\nSET status = 'reminder_1h_sent', reminder_1h_sent_at = NOW()\nWHERE id = '{{ $('Split 1h Appointments').first().json.appointment_id }}'::UUID;",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          { "node": "Get 24h Reminders", "type": "main", "index": 0 },
+          { "node": "Get 1h Reminders", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Get 24h Reminders": {
+      "main": [[{ "node": "Split 24h Appointments", "type": "main", "index": 0 }]]
+    },
+    "Get 1h Reminders": {
+      "main": [[{ "node": "Split 1h Appointments", "type": "main", "index": 0 }]]
+    },
+    "Split 24h Appointments": {
+      "main": [[{ "node": "Send 24h WhatsApp Reminder", "type": "main", "index": 0 }]]
+    },
+    "Split 1h Appointments": {
+      "main": [[{ "node": "Send 1h WhatsApp Reminder", "type": "main", "index": 0 }]]
+    },
+    "Send 24h WhatsApp Reminder": {
+      "main": [[{ "node": "Mark 24h Reminder Sent", "type": "main", "index": 0 }]]
+    },
+    "Send 1h WhatsApp Reminder": {
+      "main": [[{ "node": "Mark 1h Reminder Sent", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["automation", "reminders"]
+}

@@ -1,0 +1,20 @@
+# Variáveis de ambiente (nunca commitar credenciais reais)
+.env
+*.env.local
+
+# Dados Docker volumes
+data/
+postgres_data/
+n8n_data/
+evolution_data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Node
+node_modules/

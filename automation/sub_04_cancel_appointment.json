@@ -1,0 +1,120 @@
+{
+  "name": "SUB | Cancel Appointment",
+  "nodes": [
+    {
+      "id": "trigger-cancel",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-cancel-appointment",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-cancel-appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "pg-cancel",
+      "name": "Cancel Appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE appointments\nSET status = 'cancelled',\n    cancel_reason = '{{ ($json.body || $json).reason || \"Cancelado pelo paciente\" }}'::TEXT,\n    cancelled_at = NOW()\nWHERE id = '{{ ($json.body || $json).appointment_id }}'::UUID\n  AND status NOT IN ('cancelled', 'completed')\nRETURNING row_to_json(appointments.*) as appointment;",
+        "options": {}
+      }
+    },
+    {
+      "id": "check-cancel-result",
+      "name": "Check Result",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "check-found",
+              "leftValue": "={{ $json.appointment }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "log-cancel",
+      "name": "Audit Log",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [900, 200],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO audit_events (entity_type, entity_id, event_type, payload, created_by)\nVALUES ('appointment', '{{ $json.appointment.id }}'::UUID, 'appointment.cancelled',\n  '{{ JSON.stringify($json.appointment) }}'::JSONB, 'patient');",
+        "options": {}
+      }
+    },
+    {
+      "id": "respond-cancel-ok",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, appointment: $json.appointment, message: '❌ Consulta cancelada. Gostaria de marcar outra consulta?' }) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "respond-cancel-notfound",
+      "name": "Respond Not Found",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": false, \"error\": \"Consulta não encontrada ou já cancelada\" }",
+        "options": { "responseCode": 404 }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Cancel Appointment", "type": "main", "index": 0 }]]
+    },
+    "Cancel Appointment": {
+      "main": [[{ "node": "Check Result", "type": "main", "index": 0 }]]
+    },
+    "Check Result": {
+      "main": [
+        [{ "node": "Audit Log", "type": "main", "index": 0 }],
+        [{ "node": "Respond Not Found", "type": "main", "index": 0 }]
+      ]
+    },
+    "Audit Log": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["sub-workflow", "appointment"]
+}

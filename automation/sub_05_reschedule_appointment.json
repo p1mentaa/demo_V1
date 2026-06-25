@@ -1,0 +1,145 @@
+{
+  "name": "SUB | Reschedule Appointment",
+  "nodes": [
+    {
+      "id": "trigger-reschedule",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "sub-reschedule-appointment",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sub-reschedule-appointment",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "parse-reschedule",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nif (!body.appointment_id) throw new Error('MISSING: appointment_id obrigatório');\nif (!body.new_start_at) throw new Error('MISSING: new_start_at obrigatório');\n\nconst newStart = new Date(body.new_start_at);\nif (isNaN(newStart.getTime())) throw new Error('INVALID_DATE: new_start_at inválido');\n\nconst newEnd = new Date(newStart.getTime() + 30 * 60 * 1000);\n\nreturn [{\n  json: {\n    appointment_id: body.appointment_id,\n    new_start_at: newStart.toISOString(),\n    new_end_at: newEnd.toISOString()\n  }\n}];"
+      }
+    },
+    {
+      "id": "pg-get-original",
+      "name": "Get Original Appointment",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [680, 300],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM appointments\nWHERE id = '{{ $json.appointment_id }}'::UUID\n  AND status NOT IN ('cancelled', 'completed');",
+        "options": {}
+      }
+    },
+    {
+      "id": "check-original",
+      "name": "Appointment Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [900, 300],
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "check-id",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": { "type": "string", "operation": "notEmpty" }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "pg-reschedule",
+      "name": "Reschedule (Cancel + Book)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2,
+      "position": [1100, 200],
+      "credentials": {
+        "postgres": {
+          "id": "clitrion-postgres",
+          "name": "CliTrion PostgreSQL"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH cancelled AS (\n  UPDATE appointments\n  SET status = 'cancelled',\n      cancel_reason = 'Remarcado pelo paciente',\n      cancelled_at = NOW()\n  WHERE id = '{{ $('Parse Input').first().json.appointment_id }}'::UUID\n  RETURNING clinic_id, patient_id, doctor_id, specialty\n),\nnew_appt AS (\n  SELECT row_to_json(book_appointment(\n    c.clinic_id, c.patient_id, c.doctor_id, c.specialty,\n    '{{ $('Parse Input').first().json.new_start_at }}'::TIMESTAMPTZ,\n    '{{ $('Parse Input').first().json.new_end_at }}'::TIMESTAMPTZ,\n    'Remarcação'::TEXT\n  )) as appointment\n  FROM cancelled c\n)\nSELECT appointment FROM new_appt;",
+        "options": {}
+      }
+    },
+    {
+      "id": "format-reschedule",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1300, 200],
+      "parameters": {
+        "jsCode": "const appt = $input.first().json.appointment;\nconst startDate = new Date(appt.start_at);\nconst formatter = new Intl.DateTimeFormat('pt-PT', {\n  timeZone: 'Europe/Lisbon',\n  weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',\n  hour: '2-digit', minute: '2-digit'\n});\nreturn [{\n  json: {\n    success: true,\n    appointment: appt,\n    confirmation_text: `✅ *Consulta remarcada!*\\n\\n📅 Nova data: ${formatter.format(startDate)}\\n🏥 Especialidade: ${appt.specialty}\\n\\nReceberá um lembrete 24h antes.`\n  }\n}];"
+      }
+    },
+    {
+      "id": "respond-reschedule-ok",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1500, 200],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": { "responseCode": 200 }
+      }
+    },
+    {
+      "id": "respond-reschedule-err",
+      "name": "Respond Not Found",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1100, 400],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": false, \"error\": \"Consulta não encontrada, já cancelada ou concluída\" }",
+        "options": { "responseCode": 404 }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [[{ "node": "Parse Input", "type": "main", "index": 0 }]]
+    },
+    "Parse Input": {
+      "main": [[{ "node": "Get Original Appointment", "type": "main", "index": 0 }]]
+    },
+    "Get Original Appointment": {
+      "main": [[{ "node": "Appointment Exists?", "type": "main", "index": 0 }]]
+    },
+    "Appointment Exists?": {
+      "main": [
+        [{ "node": "Reschedule (Cancel + Book)", "type": "main", "index": 0 }],
+        [{ "node": "Respond Not Found", "type": "main", "index": 0 }]
+      ]
+    },
+    "Reschedule (Cancel + Book)": {
+      "main": [[{ "node": "Format Response", "type": "main", "index": 0 }]]
+    },
+    "Format Response": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": true,
+  "settings": { "executionOrder": "v1" },
+  "tags": ["sub-workflow", "appointment"]
+}
