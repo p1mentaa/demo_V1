@@ -72,7 +72,7 @@ services:
         condition: service_healthy
 
   evolution:
-    image: atendai/evolution-api:v2.2.3
+    image: atendai/evolution-api:latest
     container_name: clitrion_evolution
     restart: unless-stopped
     environment:
